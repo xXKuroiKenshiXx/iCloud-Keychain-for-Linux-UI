@@ -37,6 +37,7 @@ class Credential:
     totp: str = ""
     group: str = ""  # Empty for the user's keychain.
     cdat: float = 0.0  # creation time (unix seconds), 0 if unknown
+    sites: tuple = ()  # Extra websites from the Passwords metadata (`s_as`), hosts.
 
     @property
     def recency(self) -> float:
@@ -46,7 +47,7 @@ class Credential:
         return {"domain": self.domain, "username": self.username,
                 "password": self.password, "title": self.title, "mdat": self.mdat,
                 "notes": self.notes, "last_used": self.last_used, "totp": self.totp,
-                "group": self.group, "cdat": self.cdat}
+                "group": self.group, "cdat": self.cdat, "sites": list(self.sites)}
 
     def wire_dict(self) -> dict:
         """The extension's view: the `totp` URI is replaced by a code generated now."""
@@ -155,7 +156,7 @@ _AGRP_PASSKEY = "com.apple.webkit.webauthn"
 _SIDECAR_LABEL_PREFIX = "password manager metadata:"
 # Allowlist: unknown keys are dropped. `s_hi` is excluded deliberately - it holds previous
 # passwords in cleartext, which have no autofill use and do not belong in the vault.
-_SIDECAR_KEEP = {"notes", "title", "ctxt", "totp"}
+_SIDECAR_KEEP = {"notes", "title", "ctxt", "totp", "s_as"}
 _PLUMBING_KEYSETS = ({"tlkUUID", "srcIdentity"}, {"viewName", "encryptedData"})
 _CARD_KEYS = {"CardNumber", "FPANHash", "PrimaryAccountIdentifier", "CardSecurityCode"}
 
@@ -257,6 +258,14 @@ def _sidecar_text(value) -> str:
     return str(value) if value else ""
 
 
+def _sidecar_sites(s_as) -> tuple:
+    """Extra websites of a login: the sidecar's `s_as`, a list of {"s": "<host>"}."""
+    if not isinstance(s_as, list):
+        return ()
+    hosts = (_sidecar_text(s.get("s")).strip() for s in s_as if isinstance(s, dict))
+    return tuple(h for h in hosts if h)
+
+
 def decode_payment_cards(items) -> list[dict]:
     """Payment-card records, decoded. Diagnostic only: `from_items` drops these, so they never
     reach the vault or the browser extension."""
@@ -288,8 +297,9 @@ class CredentialStore:
             # host with a label "home" or "wifi".
             if is_wifi_password(c.domain):
                 return None
-            if domains_match(page_domain, c.domain):
-                return 0 if _normalize_host(page_domain) == _normalize_host(c.domain) else 1
+            for host in (c.domain, *c.sites):
+                if domains_match(page_domain, host):
+                    return 0 if _normalize_host(page_domain) == _normalize_host(host) else 1
             stored = _normalize_host(c.domain)
             if ("." not in stored) and _name_matches_host(page_domain, c.title or c.domain):
                 return 2
@@ -349,6 +359,7 @@ class CredentialStore:
                 notes=_sidecar_text(side.get("notes")),
                 last_used=_sidecar_last_used(side.get("ctxt")),
                 totp=totp_codes.uri_from_sidecar(side.get("totp")),
+                sites=_sidecar_sites(side.get("s_as")),
             ))
         return cls(creds)
 
