@@ -16,7 +16,7 @@ import shutil
 import subprocess
 
 from . import ui
-from .. import diag
+from .. import diag, paths
 from ..auth import grandslam as auth, icloud, session
 from ..auth.anisette import Anisette, AnisetteError
 from ..auth.device import Device
@@ -641,13 +641,12 @@ def cmd_sync(args) -> int:
     Guarded by a non-blocking file lock so the periodic background trigger and a manual run
     can never overlap (a second sync exits immediately rather than racing on the vault)."""
     import fcntl
-    from ..paths import sync_lock_file
 
     from .. import ratelimit
     from ..auth.grandslam import TwoFactorUnavailable
 
     background = getattr(args, "background", False)
-    lock = open(sync_lock_file(), "w")
+    lock = open(paths.sync_lock_file(), "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
@@ -724,7 +723,7 @@ def cmd_status(args) -> int:
     """Sync pacing state for status displays (no network, no secrets)."""
     import json
     import time as _time
-    from .. import paths, ratelimit
+    from .. import ratelimit
 
     st = ratelimit.load()
     now = _time.time()
@@ -832,11 +831,13 @@ def _ensure_web_session(s: dict, *, interactive: bool):
 
 
 def cmd_logout(args) -> int:
+    for name in session.archive_caches():
+        ui.out(f"Moved {name} to {name.removesuffix('.enc')}.old.enc.")
+
     session.clear()
     ui.out("Session cleared. Device identity kept (use --wipe-device to remove it).")
     if args.wipe_device:
-        from ..paths import device_file
-        f = device_file()
+        f = paths.device_file()
         if f.exists():
             f.unlink()
         ui.out("Device identity wiped.")
@@ -908,7 +909,7 @@ def main(argv=None) -> int:
     gp = sub.add_parser("gui", help="open the Qt window (needs: pip install -e '.[gui]')")
     gp.set_defaults(func=cmd_gui)
 
-    op = sub.add_parser("logout", help="clear the stored session")
+    op = sub.add_parser("logout", help="clear the stored session and archive encrypted caches")
     op.add_argument("--wipe-device", action="store_true", help="also remove the device identity")
     op.set_defaults(func=cmd_logout)
 

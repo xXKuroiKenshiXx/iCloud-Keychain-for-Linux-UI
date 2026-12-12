@@ -470,13 +470,15 @@ class Controller(QObject):
             data = {}
         if data.get("username"):
             self._prefs["last_account"] = data["username"]
+        archived = session.archive_caches()
+        if archived:
+            self._append_log("info", "Kept a backup of " + ", ".join(archived) + " as *.old.enc")
         if remove_computer:
             session.clear()
-            for path in (paths.vault_file(), paths.device_file()):
-                try:
-                    path.unlink()
-                except OSError:
-                    pass
+            try:
+                paths.device_file().unlink()
+            except OSError:
+                pass
             if self._ensure_store():
                 self.icon_store.clear()
             self._prefs.pop("last_account", None)
@@ -488,10 +490,6 @@ class Controller(QObject):
             if (data.get("mme") or {}).get("cloudKitUserId"):
                 keep["mme"] = {"cloudKitUserId": data["mme"]["cloudKitUserId"]}
             session.save(keep)
-            try:
-                paths.vault_file().unlink()
-            except OSError:
-                pass
             self._append_log("info", "Signed out; this computer stays in the keychain")
         self._write_prefs()
         self._clear_prompt()
@@ -887,6 +885,10 @@ class Controller(QObject):
             items = self.bridge.load_vault()
         except Exception as error:  # noqa: BLE001
             self._append_log("warning", f"Saved vault unavailable: {error}")
+            from ..auth.session import SessionError
+            if isinstance(error, SessionError):
+                self._set(error=self._t("The key for your saved passwords is unavailable. "
+                                        "Sign out and sign in again to restore them."))
             items = []
         self._set_items(items)
         if items:

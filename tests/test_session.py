@@ -42,6 +42,17 @@ class MasterKeyTests(unittest.TestCase):
         self.assertEqual(len(base64.b64decode(f.read_bytes())), 32)
         self.assertEqual(f.stat().st_mode & 0o777, 0o600)
 
+    def test_archive_caches_keeps_encrypted_backups(self):
+        from icp import paths
+        from icp.auth import session
+        vault, aliases = paths.vault_file(), paths.aliases_file()
+        vault.parent.mkdir(parents=True, exist_ok=True)
+        vault.write_bytes(b"vault")
+        self.assertEqual(session.archive_caches(), [vault.name])
+        self.assertFalse(vault.exists())
+        self.assertFalse(aliases.exists())
+        self.assertEqual(vault.with_suffix(".old.enc").read_bytes(), b"vault")
+
     def test_raw_32_byte_key_still_accepted(self):
         """Keys written by versions before the base64 change must keep working."""
         from icp.auth import session
