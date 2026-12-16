@@ -99,6 +99,61 @@ Item {
                 }
             }
 
+            // Security recommendation, like Apple's: weak and/or reused.
+            Rectangle {
+                id: warnCard
+                readonly property var reused: root.entry && root.entry.reusedWith ? root.entry.reusedWith : []
+                readonly property bool weak: !!root.entry && root.entry.weak === true
+                visible: weak || reused.length > 0
+                Layout.fillWidth: true
+                implicitHeight: warnRow.implicitHeight + 24
+                radius: 16
+                color: Theme.inset(0.28)
+                border.width: 1
+                border.color: Theme.alert
+                RowLayout {
+                    id: warnRow
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    spacing: 12
+                    Rectangle {
+                        Layout.alignment: Qt.AlignTop
+                        width: 22; height: 22; radius: 11
+                        color: Theme.alert
+                        Text { anchors.centerIn: parent; text: "!"; color: "white"; font.pixelSize: 14; font.weight: Font.Bold }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
+                        Text {
+                            visible: warnCard.weak
+                            Layout.fillWidth: true
+                            text: icp.tr("Weak Password", icp.languageRevision)
+                            color: Theme.text; font.pixelSize: 14; font.weight: Font.DemiBold
+                        }
+                        Text {
+                            visible: warnCard.weak
+                            Layout.fillWidth: true; wrapMode: Text.WordWrap
+                            text: icp.tr("This password is easy to guess. Change it on the website and save the new one.", icp.languageRevision)
+                            color: Theme.secondary(0.7); font.pixelSize: 13
+                        }
+                        Text {
+                            visible: warnCard.reused.length > 0
+                            Layout.fillWidth: true
+                            text: icp.tr("Reused Password", icp.languageRevision)
+                            color: Theme.text; font.pixelSize: 14; font.weight: Font.DemiBold
+                        }
+                        Text {
+                            visible: warnCard.reused.length > 0
+                            Layout.fillWidth: true; wrapMode: Text.WordWrap
+                            textFormat: Text.PlainText
+                            text: icp.tr("This password is also used on {sites}. Use a different password for each website.", icp.languageRevision).replace("{sites}", warnCard.reused.join(", "))
+                            color: Theme.secondary(0.7); font.pixelSize: 13
+                        }
+                    }
+                }
+            }
+
             // Grouped fields
             Rectangle {
                 Layout.fillWidth: true

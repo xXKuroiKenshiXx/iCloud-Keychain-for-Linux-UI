@@ -51,6 +51,8 @@ def credential_items(store) -> list[dict]:
         else:
             data["name"] = data.get("title") or data["site"] or domain or "Untitled"
         items.append(data)
+    from icp.vault.security import assess
+    assess(items)
     items.sort(key=lambda item: str(item["name"]).casefold())
     return items
 

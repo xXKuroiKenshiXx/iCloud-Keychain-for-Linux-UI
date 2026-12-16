@@ -14,17 +14,19 @@ ApplicationWindow {
     color: Theme.window
     font.family: "Noto Sans"
 
-    property string section: "all"          // all | codes | wifi | account | settings
+    property string section: "all"          // all | codes | wifi | security | account | settings
     property var selected: null
     property string query: ""
-    readonly property bool vaultSection: section === "all" || section === "codes" || section === "wifi"
+    readonly property bool vaultSection: section === "all" || section === "codes" || section === "wifi" || section === "security"
     readonly property bool needsSignIn: icp.items.length === 0 && !icp.signedIn
     readonly property bool needsSetup: needsSignIn && icp.anisetteState === 0
     readonly property bool showSetup: section === "setup" || (needsSetup && (vaultSection || section === "account"))
 
     function isWifi(item) { return item.wifi === true }
+    function atRisk(item) { return item.weak === true || (item.reusedWith || []).length > 0 }
     function matches(item) {
         if (section === "codes" && !item.totp) return false
+        if (section === "security" && !atRisk(item)) return false
         if (section === "wifi" && !isWifi(item)) return false
         if (section === "all" && isWifi(item)) return false
         if (!query) return true
@@ -35,7 +37,7 @@ ApplicationWindow {
         var n = 0
         for (var i = 0; i < icp.items.length; i++) {
             var it = icp.items[i]
-            if (kind === "codes" ? !!it.totp : kind === "wifi" ? isWifi(it) : !isWifi(it)) n++
+            if (kind === "codes" ? !!it.totp : kind === "wifi" ? isWifi(it) : kind === "security" ? atRisk(it) : !isWifi(it)) n++
         }
         return n
     }
@@ -137,7 +139,8 @@ ApplicationWindow {
                     model: [
                         { key: "all", label: "All", icon: "grid" },
                         { key: "codes", label: "Codes", icon: "clock" },
-                        { key: "wifi", label: "Wi-Fi", icon: "wifi" }
+                        { key: "wifi", label: "Wi-Fi", icon: "wifi" },
+                        { key: "security", label: "Security", icon: "warn" }
                     ]
                     delegate: SidebarRow {
                         required property var modelData
@@ -283,7 +286,7 @@ ApplicationWindow {
                             }
                         }
                         Text {
-                            text: win.section === "codes" ? icp.tr("Codes", icp.languageRevision) : win.section === "wifi" ? icp.tr("Wi-Fi", icp.languageRevision) : icp.tr("All Passwords", icp.languageRevision)
+                            text: win.section === "codes" ? icp.tr("Codes", icp.languageRevision) : win.section === "wifi" ? icp.tr("Wi-Fi", icp.languageRevision) : win.section === "security" ? icp.tr("Security", icp.languageRevision) : icp.tr("All Passwords", icp.languageRevision)
                             color: Theme.text; font.pixelSize: 22; font.weight: Font.Bold
                             Layout.fillWidth: true
                             Layout.leftMargin: 10
@@ -391,6 +394,12 @@ ApplicationWindow {
                                         }
                                     }
                                     Icon { visible: !!modelData.totp; name: "clock"; size: 14; color: Theme.secondary(0.6) }
+                                    Rectangle {
+                                        visible: win.atRisk(modelData)
+                                        width: 16; height: 16; radius: 8
+                                        color: Theme.alert
+                                        Text { anchors.centerIn: parent; text: "!"; color: "white"; font.pixelSize: 11; font.weight: Font.Bold }
+                                    }
                                 }
                                 MouseArea {
                                     id: rowMouse

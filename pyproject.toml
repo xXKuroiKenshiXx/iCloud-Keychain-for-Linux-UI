@@ -24,6 +24,7 @@ icp-gui = "icp.gui.glass:main"
 
 [tool.setuptools.package-data]
 "icp.gui" = ["qml/*.qml", "qml/*.svg", "qml/qmldir"]
+"icp.vault" = ["data/*.json", "data/LICENSE-*", "data/README.md"]
 
 [tool.setuptools.packages.find]
 include = ["icp*"]

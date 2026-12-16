@@ -112,6 +112,8 @@ Open the AppImage (or `icp-gui` from source) and go to **Apple Account**:
 **Sign Out…** in Apple Account either keeps this computer in your keychain (the next sign-in
 only needs your Apple Account password) or removes it completely (the next sign-in asks for a
 device passcode again). Wi-Fi networks show a QR code another phone can scan to join.
+The Security section lists weak and reused passwords with a red mark, worked out on this computer
+the way Apple's Passwords app does; nothing is sent anywhere.
 
 After that the vault opens on start, the round **Sync** button refreshes it, and the window
 also signs in again by itself when the iCloud session expires. **Settings** has the language,

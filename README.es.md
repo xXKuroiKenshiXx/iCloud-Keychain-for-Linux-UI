@@ -111,6 +111,8 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[gui]'
 **Cerrar sesión…** en Cuenta de Apple deja la computadora en tu llavero (el próximo inicio solo
 pide tu contraseña de Apple) o la quita por completo (pedirá de nuevo un código de desbloqueo).
 Las redes Wi-Fi muestran un código QR para conectar otro teléfono.
+La sección Seguridad marca en rojo las contraseñas poco seguras y reutilizadas, calculadas en este
+ordenador como lo hace la app Contraseñas de Apple; no se envía nada a ningún sitio.
 
 Después la bóveda se abre sola al iniciar la app y el botón redondo de **sincronizar** la
 actualiza. En **Ajustes** están el idioma, los íconos de los sitios y una consola de depuración

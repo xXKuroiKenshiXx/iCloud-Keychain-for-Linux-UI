@@ -9,6 +9,7 @@ QtObject {
     readonly property color text: dark ? "#ffffff" : "#0e1628"
     readonly property color accent: dark ? "#8ec2ff" : "#1c64d8"
     readonly property color danger: dark ? "#ffb0b0" : "#b3261e"
+    readonly property color alert: dark ? "#ff453a" : "#ff3b30"
     readonly property color warningText: dark ? "#ffe2b8" : "#7a4a00"
     readonly property color consoleText: dark ? "#d6e4ff" : "#1f2c45"
     readonly property color popup: dark ? Qt.rgba(0.07, 0.1, 0.18, 0.97) : Qt.rgba(0.99, 0.995, 1, 0.98)
