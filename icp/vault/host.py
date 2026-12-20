@@ -394,14 +394,31 @@ def handle(request: dict, store: CredentialStore, aliases: list | None = None) -
     return {"ok": False, "error": f"unknown cmd {cmd!r}"}
 
 
+def gated(request: dict, store: CredentialStore, aliases: list | None = None) -> dict:
+    """`handle` for a browser that has paired with the desktop app. `pair` swaps a six-digit
+    code shown in the app for a token; every other command needs that token."""
+    from . import pairing
+    if request.get("cmd") == "pair":
+        token = pairing.pair(str(request.get("code", "")), str(request.get("browser", "")))
+        if token:
+            return {"ok": True, "token": token}
+        return {"ok": False, "error": "That code is wrong or has expired. Show a new one in the app."}
+    if not pairing.is_paired(request.get("token")):
+        return {"ok": False, "needsPairing": True,
+                "error": "Pair this browser: in the app, open Settings › Browser Extension and enter the code it shows."}
+    return handle(request, store, aliases)
+
+
 def serve(store: CredentialStore, *, aliases: list | None = None,
-         instream=None, outstream=None) -> None:
-    """Blocking native-messaging loop. Returns when the extension disconnects (EOF)."""
+         instream=None, outstream=None, pairing: bool = False) -> None:
+    """Blocking native-messaging loop. Returns when the extension disconnects (EOF).
+    With `pairing`, only a paired browser is served (see `gated`)."""
+    respond = gated if pairing else handle
     while True:
         request = read_message(instream)
         if request is None:
             return
-        write_message(handle(request, store, aliases), outstream)
+        write_message(respond(request, store, aliases), outstream)
 
 
 def _maybe_trigger_sync() -> None:
@@ -450,7 +467,7 @@ def main(argv=None) -> int:
         aliases = load_aliases(strict=True)
     except Exception:
         aliases = []
-    serve(store, aliases=aliases)
+    serve(store, aliases=aliases, pairing=True)
     return 0
 
 

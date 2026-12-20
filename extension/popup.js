@@ -63,8 +63,42 @@ function avatarText(c) {
   return s.charAt(0) || "?";
 }
 
+// Like iCloud Passwords on Windows: the first time, the popup asks for the code the app shows.
+function askForCode(message) {
+  subEl.textContent = "Not paired";
+  const form = document.createElement("form");
+  form.className = "pair";
+  form.innerHTML =
+    `<p>Open iCloud Keychain on this computer, go to <b>Settings › Browser Extension</b> and click ` +
+    `<b>Show Code</b>. Enter the code it shows.</p>` +
+    `<input inputmode="numeric" autocomplete="off" maxlength="6" placeholder="000000" ` +
+    `aria-label="Pairing code" required pattern="[0-9]{6}">` +
+    `<button type="submit">Pair</button><div class="err"></div>`;
+  const input = form.querySelector("input");
+  const err = form.querySelector(".err");
+  if (message) err.textContent = message;
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    err.textContent = "";
+    const r = await send({ cmd: "pair", code: input.value.trim() });
+    if (r.ok) {
+      main();
+    } else {
+      err.textContent = r.error || "Pairing failed.";
+      input.select();
+    }
+  });
+  statusEl.replaceChildren(form);
+  listEl.innerHTML = "";
+  input.focus();
+}
+
 async function main() {
   const ping = await send({ cmd: "ping" });
+  if (ping.needsPairing) {
+    askForCode("");
+    return;
+  }
   if (!ping.ok) {
     subEl.textContent = "Not connected";
     const error = document.createElement("span");
