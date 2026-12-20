@@ -12,8 +12,9 @@ Connecting a browser means:
 - writing the native-messaging manifest into each folder the browser reads.
 
 Adding the extension itself takes one step in the browser: Chromium-family browsers only load
-unpacked extensions from their extensions page, and Firefox release builds only keep add-ons
-signed by Mozilla, so there it is added as a temporary add-on.
+unpacked extensions from their extensions page. Firefox release builds only keep add-ons signed
+by Mozilla; `keep_option` finds the way this Firefox can keep ours anyway (a fork that honours
+the signature preference, or a distribution build that loads add-ons from the system folder).
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import zipfile
 from pathlib import Path
 
 FIREFOX, CHROMIUM = "firefox", "chromium"
@@ -190,6 +192,9 @@ def host_command() -> list[str]:
     """The command that starts this app's native host."""
     if os.environ.get("APPIMAGE"):
         return [os.environ["APPIMAGE"], "--host"]
+    apprun = Path(os.environ.get("APPDIR", "/nonexistent")) / "AppRun"
+    if apprun.is_file():                       # the .deb / Arch package in /opt
+        return [str(apprun), "--host"]
     return [sys.executable, "-m", "icp.vault.host"]
 
 
@@ -245,6 +250,7 @@ class Status:
     host: bool                  # host manifest present and pointing at this extension
     sandbox_ok: bool            # Flatpak: may start programs outside its sandbox
     temporary: bool = False     # Firefox: loaded as a temporary add-on
+    unsigned_ok: bool = True    # Firefox family: a profile allows unsigned add-ons
 
     @property
     def ready(self) -> bool:
@@ -303,7 +309,8 @@ def status(inst: Install) -> Status:
         wanted in (m.get(key) or []) and Path(m.get("path", "")).exists()
         for m in [_read_json(d / f"{HOST_NAME}.json") or {} for d in inst.host_dirs()])
     sandbox_ok = flatpak_talk_granted(inst.spec.flatpak) if inst.kind == FLATPAK else True
-    return Status(ext, ext_id, host, sandbox_ok, temporary)
+    unsigned = inst.spec.family == CHROMIUM or unsigned_allowed(inst)
+    return Status(ext, ext_id, host, sandbox_ok, temporary, unsigned)
 
 
 # --- actions --------------------------------------------------------------------------------
@@ -348,7 +355,7 @@ def extensions_url(inst: Install) -> str:
     return FIREFOX_DEBUG_URL if inst.spec.family == FIREFOX else f"{inst.spec.scheme}://extensions"
 
 
-def next_step(inst: Install, st: Status) -> str:
+def next_step(inst: Install, st: Status, keep: str = "") -> str:
     """What is still left to do, in a sentence or two (English; the UI translates it)."""
     if st.ready:
         if st.temporary:
@@ -362,6 +369,14 @@ def next_step(inst: Install, st: Status) -> str:
         return "The extension is turned off. Turn it on in the browser's extensions page."
     if inst.spec.family == CHROMIUM:
         return "Open the extensions page, turn on Developer mode, click Load unpacked and choose the extension folder."
+    if keep == "pref" and st.unsigned_ok:
+        return "Click Install Extension and confirm in the browser."
+    if keep == "pref":
+        return "Click Keep Installed so this browser accepts the add-on, restart it, then Install Extension."
+    if keep == "system":
+        return "Click Keep Installed (asks for your password), restart Firefox and allow the add-on when it asks."
+    if keep == "installed":
+        return "Restart Firefox and turn the add-on on in its Add-ons page."
     return "Open the debugging page, click Load Temporary Add-on and choose manifest.json in the extension folder."
 
 
@@ -380,3 +395,141 @@ def open_browser(inst: Install) -> bool:
     """Brings the browser up. Browsers refuse to open their internal pages when another
     program asks, so the page address is copied for the user to paste instead."""
     return bool(inst.launch) and launch([*inst.launch, "--new-window"])
+
+
+# --- keeping the add-on in Firefox-family browsers -----------------------------------------
+#
+# Release Firefox only keeps add-ons signed by Mozilla, and is built so that turning off
+# xpinstall.signatures.required does nothing (MOZ_REQUIRE_SIGNING). Forks and Developer/Nightly
+# builds honour that preference. Distribution builds (Arch, Debian, ...) also accept unsigned
+# add-ons from the system-wide extensions folder (MOZ_UNSIGNED_SYSTEM_SCOPE), where distro
+# packages put add-ons; the .deb and Arch packages install ours there.
+
+FIREFOX_APP_ID = "{ec8030f7-c20a-464f-9b0e-13a3a9e97384}"
+SYSTEM_EXTENSIONS = Path("/usr/lib/mozilla/extensions") / FIREFOX_APP_ID
+SIGNING_PREF = 'user_pref("xpinstall.signatures.required", false);'
+
+
+def unsigned_allowed(inst: Install) -> bool:
+    for f in [*inst.data_dir().glob("*/prefs.js"), *inst.data_dir().glob("*/user.js")]:
+        try:
+            if SIGNING_PREF in f.read_text(errors="replace"):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def build_xpi() -> Path:
+    """Packages the extension as an .xpi a Firefox-family browser can install from a file."""
+    source = bundled_extension()
+    if source is None:
+        raise FileNotFoundError("The browser extension is missing from this copy of the app.")
+    out = _data_home() / "icp-linux.xpi"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(source.iterdir()):
+            if f.is_file():
+                z.write(f, f.name)
+    return out
+
+
+def install_dir(inst: Install) -> Path | None:
+    """The browser's program folder (where omni.ja lives), following wrapper scripts."""
+    if not inst.launch or inst.kind != SYSTEM:
+        return None
+    exe = Path(os.path.realpath(inst.launch[0]))
+    candidates = [exe.parent]
+    try:
+        head = exe.read_bytes()[:4096]
+        if head.startswith(b"#!"):  # e.g. /usr/bin/firefox: exec /usr/lib/firefox/firefox "$@"
+            for word in head.decode(errors="replace").split():
+                word = word.strip("\"'")
+                if word.startswith("/") and not word.startswith(("/bin/", "/usr/bin/env")):
+                    candidates.append(Path(os.path.realpath(word)).parent)
+    except OSError:
+        pass
+    return next((d for d in candidates if (d / "omni.ja").exists()), None)
+
+
+def build_flags(inst: Install) -> dict:
+    """MOZ_* build constants that decide how unsigned add-ons are treated; {} if unknown."""
+    d = install_dir(inst)
+    if d is None or not shutil.which("unzip"):
+        return {}
+    try:  # omni.ja is an "optimized" jar Python's zipfile can't read; unzip copes
+        p = subprocess.run(["unzip", "-p", str(d / "omni.ja"), "modules/AppConstants.sys.mjs"],
+                           capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    flags = {}
+    for name in ("MOZ_REQUIRE_SIGNING", "MOZ_UNSIGNED_SYSTEM_SCOPE"):
+        for line in p.stdout.splitlines():
+            if line.strip().startswith(f"{name}:"):
+                flags[name] = "true" in line
+                break
+    return flags
+
+
+def system_installed() -> bool:
+    return (SYSTEM_EXTENSIONS / f"{GECKO_ID}.xpi").exists()
+
+
+def keep_option(inst: Install) -> str:
+    """How this Firefox-family browser can keep the add-on after a restart:
+    "pref" (turn off its signature check), "system" (system add-on folder), "installed"
+    (already in the system folder) or "" (only as a temporary add-on)."""
+    if inst.spec.family != FIREFOX:
+        return ""
+    flags = build_flags(inst)
+    if not flags.get("MOZ_REQUIRE_SIGNING", inst.spec.key == "firefox"):
+        return "pref"
+    if inst.spec.key == "firefox" and flags.get("MOZ_UNSIGNED_SYSTEM_SCOPE"):
+        return "installed" if system_installed() else "system"
+    return ""
+
+
+def turn_off_signing(inst: Install) -> int:
+    """Adds the signature preference to each profile's user.js; returns how many profiles."""
+    done = 0
+    for prefs in inst.data_dir().glob("*/prefs.js"):
+        user = prefs.parent / "user.js"
+        try:
+            text = user.read_text() if user.exists() else ""
+            if SIGNING_PREF not in text:
+                with user.open("a") as f:
+                    f.write(("\n" if text and not text.endswith("\n") else "") +
+                            "// Added by iCloud Keychain: allow its unsigned autofill add-on\n"
+                            f"{SIGNING_PREF}\n")
+            done += 1
+        except OSError:
+            continue
+    return done
+
+
+def system_install_command() -> list[str]:
+    return ["install", "-Dm644", str(build_xpi()), str(SYSTEM_EXTENSIONS / f"{GECKO_ID}.xpi")]
+
+
+def system_install() -> tuple[bool, str]:
+    """Copies the add-on into the system extensions folder through pkexec (admin prompt)."""
+    if not shutil.which("pkexec"):
+        return False, "pkexec isn't available. Copy the command and run it in a terminal."
+    try:
+        p = subprocess.run(["pkexec", *system_install_command()], capture_output=True,
+                           text=True, timeout=300)
+    except (OSError, subprocess.SubprocessError) as error:
+        return False, str(error)
+    if p.returncode != 0:
+        return False, (p.stderr or p.stdout).strip() or "Cancelled."
+    return True, ""
+
+
+def install_prompt(inst: Install) -> bool:
+    """Opens the browser on the .xpi, so it shows its own install prompt (Firefox forks that
+    accept unsigned add-ons)."""
+    return bool(inst.launch) and launch([*inst.launch, str(build_xpi())])
+
+
+def supported() -> list[Spec]:
+    return list(SPECS)

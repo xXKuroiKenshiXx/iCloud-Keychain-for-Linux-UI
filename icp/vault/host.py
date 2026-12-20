@@ -398,6 +398,10 @@ def gated(request: dict, store: CredentialStore, aliases: list | None = None) ->
     """`handle` for a browser that has paired with the desktop app. `pair` swaps a six-digit
     code shown in the app for a token; every other command needs that token."""
     from . import pairing
+    if request.get("cmd") == "requestPairing":
+        # The extension's popup asks for a code: the desktop app sees it and shows it.
+        pairing.new_code()
+        return {"ok": True}
     if request.get("cmd") == "pair":
         token = pairing.pair(str(request.get("code", "")), str(request.get("browser", "")))
         if token:
@@ -405,7 +409,7 @@ def gated(request: dict, store: CredentialStore, aliases: list | None = None) ->
         return {"ok": False, "error": "That code is wrong or has expired. Show a new one in the app."}
     if not pairing.is_paired(request.get("token")):
         return {"ok": False, "needsPairing": True,
-                "error": "Pair this browser: in the app, open Settings › Browser Extension and enter the code it shows."}
+                "error": "Pair this browser: enter the code iCloud Keychain shows on this computer."}
     return handle(request, store, aliases)
 
 

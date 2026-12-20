@@ -14,7 +14,7 @@ ApplicationWindow {
     color: Theme.window
     font.family: "Noto Sans"
 
-    property string section: "all"          // all | codes | groups | wifi | hme | security | account | settings
+    property string section: "all"          // all | codes | groups | wifi | hme | security | browsers | account | settings
     property var selected: null
     property string query: ""
     readonly property bool vaultSection: ["all", "codes", "groups", "wifi", "hme", "security"].indexOf(section) >= 0
@@ -180,6 +180,15 @@ ApplicationWindow {
 
                 Item { Layout.fillHeight: true }
 
+                SidebarRow {
+                    Layout.fillWidth: true
+                    label: icp.tr("Browsers", icp.languageRevision)
+                    icon: "globe"
+                    compact: sidebar.compact
+                    badge: icp.pairedBrowsers.length ? String(icp.pairedBrowsers.length) : ""
+                    active: win.section === "browsers"
+                    onClicked: win.section = "browsers"
+                }
                 SidebarRow {
                     Layout.fillWidth: true
                     label: icp.signedIn ? icp.tr("Apple Account", icp.languageRevision) : icp.tr("Sign In", icp.languageRevision)
@@ -510,6 +519,20 @@ ApplicationWindow {
                 }
             }
 
+            // Browsers: the autofill extension
+            BrowsersPage {
+                anchors.fill: parent
+                light: light
+                backdrop: backdrop
+                readonly property bool shown: win.section === "browsers"
+                opacity: shown ? 1 : 0
+                scale: shown ? 1 : 0.985
+                visible: opacity > 0.01
+                enabled: shown
+                Behavior on opacity { enabled: icp.animations; NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                Behavior on scale { enabled: icp.animations; NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
+            }
+
             // Settings + debug console
             SettingsPage {
                 anchors.fill: parent
@@ -592,6 +615,67 @@ ApplicationWindow {
                 GlassButton { Layout.fillWidth: true; icon: "sync"; text: icp.tr("Generate Another", icp.languageRevision); onClicked: generator.value = icp.generatePassword() }
                 GlassButton { Layout.fillWidth: true; prominent: true; icon: "copy"; text: icp.tr("Copy", icp.languageRevision); onClicked: { icp.copy(generator.value); generator.close() } }
             }
+        }
+    }
+
+    // ---------------------------------------------------------------- pairing code
+    // Like iCloud Passwords on Windows: when a browser's extension asks to pair, the code
+    // pops up here.
+    Popup {
+        id: pairingPopup
+        objectName: "pairingPopup"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: 400
+        padding: 26
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape
+        onClosed: if (icp.pairingCode !== "") icp.cancelPairing()
+        Connections {
+            target: icp
+            function onPairingChanged() {
+                if (icp.pairingCode !== "" && !pairingPopup.opened) pairingPopup.open()
+                else if (icp.pairingCode === "" && pairingPopup.opened) pairingPopup.close()
+            }
+        }
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.35) }
+        enter: Transition { enabled: icp.animations; NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 180 } }
+        background: Rectangle { radius: 22; color: Theme.popup; border.width: 1; border.color: Theme.overlay(0.18) }
+        contentItem: ColumnLayout {
+            spacing: 14
+            RowLayout {
+                spacing: 10
+                Icon { name: "lock"; size: 20; color: Theme.accent }
+                Text { text: icp.tr("Pair a browser", icp.languageRevision); color: Theme.text; font.pixelSize: 18; font.weight: Font.Bold }
+            }
+            Text {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: icp.tr("Enter this code in the extension", icp.languageRevision)
+                color: Theme.secondary(0.7); font.pixelSize: 13
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 76
+                radius: 14
+                color: Theme.inset(0.55)
+                border.width: 1
+                border.color: Theme.overlay(0.12)
+                Text {
+                    anchors.centerIn: parent
+                    text: icp.pairingCode.substring(0, 3) + " " + icp.pairingCode.substring(3)
+                    font.family: "DejaVu Sans Mono"; font.pixelSize: 38; font.weight: Font.Bold; font.letterSpacing: 4
+                    color: Theme.text
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                text: icp.tr("Expires in {n} seconds", icp.languageRevision).replace("{n}", icp.pairingSecondsLeft)
+                color: Theme.secondary(0.6); font.pixelSize: 12
+            }
+            GlassButton { Layout.fillWidth: true; text: icp.tr("Cancel", icp.languageRevision); onClicked: pairingPopup.close() }
         }
     }
 

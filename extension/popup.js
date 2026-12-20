@@ -69,8 +69,8 @@ function askForCode(message) {
   const form = document.createElement("form");
   form.className = "pair";
   form.innerHTML =
-    `<p>Open iCloud Keychain on this computer, go to <b>Settings › Browser Extension</b> and click ` +
-    `<b>Show Code</b>. Enter the code it shows.</p>` +
+    `<p>Enter the code iCloud Keychain shows on this computer. If it doesn't appear, open the ` +
+    `app's <b>Browsers</b> section and click <b>Show Code</b>.</p>` +
     `<input inputmode="numeric" autocomplete="off" maxlength="6" placeholder="000000" ` +
     `aria-label="Pairing code" required pattern="[0-9]{6}">` +
     `<button type="submit">Pair</button><div class="err"></div>`;
@@ -96,6 +96,7 @@ function askForCode(message) {
 async function main() {
   const ping = await send({ cmd: "ping" });
   if (ping.needsPairing) {
+    send({ cmd: "requestPairing" });
     askForCode("");
     return;
   }

@@ -26,9 +26,9 @@ Glass {
             Text { text: root.tt("Settings"); color: Theme.text; font.pixelSize: 26; font.weight: Font.Bold }
 
             // ---------------------------------------------------------- connection
-            Section {
+            PageSection {
                 title: root.tt("Connection")
-                SettingRow {
+                PageRow {
                     icon: "globe"
                     title: root.tt("Anisette service")
                     detail: icp.anisetteUrl
@@ -39,7 +39,7 @@ Glass {
                     }
                     GlassButton { compact: true; text: root.tt("Set Up…"); onClicked: root.requestSetup() }
                 }
-                SettingRow {
+                PageRow {
                     visible: icp.runningAppImage || icp.inAppMenu
                     icon: "grid"
                     title: root.tt("Applications menu")
@@ -50,12 +50,12 @@ Glass {
                         onClicked: icp.inAppMenu ? icp.removeFromAppMenu() : icp.addToAppMenu()
                     }
                 }
-                SettingRow {
+                PageRow {
                     icon: "laptop"
                     title: root.tt("Open at login")
                     Toggle { checked: icp.openAtLogin; onToggled: (on) => icp.setOpenAtLogin(on) }
                 }
-                SettingRow {
+                PageRow {
                     last: true
                     icon: "person"
                     title: root.tt("Status")
@@ -63,96 +63,10 @@ Glass {
                 }
             }
 
-            // ---------------------------------------------------------- browser extension
-            // Like iCloud Passwords on Windows: connect a browser once, then pair it with
-            // the six-digit code shown here.
-            Section {
-                id: extensionSection
-                title: root.tt("Browser Extension")
-                Component.onCompleted: icp.refreshBrowsers()
-                SettingRow {
-                    icon: "lock"
-                    title: icp.pairingCode !== "" ? root.tt("Enter this code in the extension") : root.tt("Pair a browser")
-                    detail: icp.pairingCode !== ""
-                            ? root.tt("Expires in {n} seconds").replace("{n}", icp.pairingSecondsLeft)
-                            : root.tt("The extension asks for a code the first time you use it.")
-                    last: icp.pairedBrowsers.length === 0 && icp.browsers.length === 0
-                    Text {
-                        visible: icp.pairingCode !== ""
-                        text: icp.pairingCode.substring(0, 3) + " " + icp.pairingCode.substring(3)
-                        color: Theme.text; font.pixelSize: 26; font.weight: Font.Bold
-                        font.family: "monospace"; font.letterSpacing: 2
-                    }
-                    GlassButton {
-                        compact: true
-                        prominent: icp.pairingCode === ""
-                        text: icp.pairingCode !== "" ? root.tt("Cancel") : root.tt("Show Code")
-                        onClicked: icp.pairingCode !== "" ? icp.cancelPairing() : icp.startPairing()
-                    }
-                }
-                Repeater {
-                    model: icp.pairedBrowsers
-                    delegate: SettingRow {
-                        required property var modelData
-                        required property int index
-                        icon: "check"
-                        title: modelData.browser
-                        detail: root.tt("Paired {date}").replace("{date}", new Date(modelData.paired * 1000).toLocaleDateString())
-                        last: index === icp.pairedBrowsers.length - 1 && icp.browsers.length === 0
-                        GlassButton { compact: true; destructive: true; text: root.tt("Remove"); onClicked: icp.forgetBrowser(modelData.id) }
-                    }
-                }
-                Repeater {
-                    model: icp.browsers
-                    delegate: SettingRow {
-                        required property var modelData
-                        required property int index
-                        icon: "globe"
-                        title: modelData.name
-                        detail: modelData.step
-                        last: index === icp.browsers.length - 1
-                        Icon { visible: modelData.ready; name: "check"; size: 18; color: "#5fd68e" }
-                        GlassButton {
-                            visible: modelData.flatpakCommand !== ""
-                            compact: true
-                            text: root.tt("Copy Command")
-                            onClicked: icp.copyText(modelData.flatpakCommand)
-                        }
-                        GlassButton {
-                            visible: modelData.connected && !modelData.ready && modelData.canOpen
-                            compact: true
-                            text: root.tt("Open Browser")
-                            onClicked: icp.openBrowserExtensions(modelData.key)
-                        }
-                        GlassButton {
-                            visible: modelData.connected && !modelData.ready
-                            compact: true
-                            icon: "folder"
-                            text: root.tt("Copy Folder")
-                            onClicked: icp.copyExtensionFolder()
-                        }
-                        GlassButton {
-                            compact: true
-                            prominent: !modelData.connected
-                            text: modelData.connected ? root.tt("Disconnect") : root.tt("Connect")
-                            onClicked: modelData.connected ? icp.disconnectBrowser(modelData.key) : icp.connectBrowser(modelData.key)
-                        }
-                    }
-                }
-                SettingRow {
-                    visible: icp.browsers.length === 0
-                    last: true
-                    icon: "warn"
-                    title: root.tt("No supported browsers found")
-                    detail: root.tt("Firefox, Chrome, Chromium, Brave, Edge, Vivaldi, Opera and their Flatpak or Snap versions are supported.")
-                    GlassButton { compact: true; icon: "sync"; text: root.tt("Scan Again"); onClicked: icp.refreshBrowsers() }
-                }
-            }
-
             // ---------------------------------------------------------- interface
-            Section {
+            PageSection {
                 title: root.tt("Interface")
-                SettingRow {
+                PageRow {
                     icon: "globe"
                     title: root.tt("Language")
                     GlassButton {
@@ -181,7 +95,7 @@ Glass {
                         }
                     }
                 }
-                SettingRow {
+                PageRow {
                     icon: "eye"
                     title: root.tt("Appearance")
                     Segmented {
@@ -190,7 +104,7 @@ Glass {
                         onPicked: (key) => icp.setAppearance(key)
                     }
                 }
-                SettingRow {
+                PageRow {
                     icon: "sidebar"
                     title: root.tt("Sidebar")
                     Segmented {
@@ -199,7 +113,7 @@ Glass {
                         onPicked: (key) => icp.setSidebarMode(key)
                     }
                 }
-                SettingRow {
+                PageRow {
                     last: true
                     icon: "wand"
                     title: root.tt("Animations and effects")
@@ -208,9 +122,9 @@ Glass {
             }
 
             // ---------------------------------------------------------- data
-            Section {
+            PageSection {
                 title: root.tt("Data")
-                SettingRow {
+                PageRow {
                     icon: "globe"
                     title: root.tt("Website icons and names")
                     detail: root.tt("Fetched directly from each saved site over HTTPS, never through an icon service, and stored encrypted on this computer.")
@@ -237,7 +151,7 @@ Glass {
                     }
                     Toggle { checked: icp.fetchIcons; onToggled: (on) => icp.setFetchIcons(on) }
                 }
-                SettingRow {
+                PageRow {
                     icon: "copy"
                     title: root.tt("Clear copied passwords after")
                     Segmented {
@@ -246,7 +160,7 @@ Glass {
                         onPicked: (key) => icp.setClipboardSeconds(parseInt(key))
                     }
                 }
-                SettingRow {
+                PageRow {
                     last: true
                     icon: "folder"
                     title: root.tt("Session and vault")
@@ -313,77 +227,6 @@ Glass {
     }
 
     // ------------------------------------------------------------------ building blocks
-    component Section: ColumnLayout {
-        id: section
-        property string title
-        default property alias rows: inner.data
-        Layout.fillWidth: true
-        spacing: 8
-        Text {
-            text: section.title
-            color: Theme.secondary(0.6); font.pixelSize: 12; font.weight: Font.DemiBold
-            font.capitalization: Font.AllUppercase; font.letterSpacing: 0.6
-            Layout.leftMargin: 4
-        }
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: inner.implicitHeight
-            radius: 16
-            color: Theme.inset(0.28)
-            border.width: 1
-            border.color: Theme.overlay(0.10)
-            ColumnLayout { id: inner; width: parent.width; spacing: 0 }
-        }
-    }
-
-    component SettingRow: Item {
-        id: row
-        property string icon
-        property string title
-        property string detail: ""
-        property bool last: false
-        default property alias controls: controlRow.data
-        Layout.fillWidth: true
-        implicitHeight: Math.max(58, texts.implicitHeight + 26)
-
-        Icon { id: rowIcon; name: row.icon; size: 20; color: Theme.accent; anchors.left: parent.left; anchors.leftMargin: 16; anchors.verticalCenter: parent.verticalCenter }
-        ColumnLayout {
-            id: texts
-            anchors.left: rowIcon.right
-            anchors.leftMargin: 14
-            anchors.right: controlRow.left
-            anchors.rightMargin: 14
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 2
-            Text { Layout.fillWidth: true; text: row.title; color: Theme.text; font.pixelSize: 14; elide: Text.ElideRight }
-            Text {
-                visible: row.detail !== ""
-                Layout.fillWidth: true
-                text: row.detail
-                textFormat: Text.PlainText
-                wrapMode: Text.WordWrap
-                maximumLineCount: 3
-                elide: Text.ElideRight
-                color: Theme.secondary(0.6); font.pixelSize: 12; lineHeight: 1.15
-            }
-        }
-        RowLayout {
-            id: controlRow
-            anchors.right: parent.right
-            anchors.rightMargin: 14
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 8
-        }
-        Rectangle {
-            visible: !row.last
-            anchors.left: texts.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            height: 1
-            color: Theme.overlay(0.08)
-        }
-    }
-
     component Segmented: Rectangle {
         id: seg
         property var options: []

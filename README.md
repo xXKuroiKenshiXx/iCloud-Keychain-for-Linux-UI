@@ -47,6 +47,12 @@ Open it and it offers to add itself to your applications menu (it copies itself 
 `~/Applications` and adds a menu entry with its icon; Settings can remove it again). You also
 need an anisette service. On first launch the app offers to set one up for you (next section); Apple's libraries cannot be redistributed, so you point it at the `iCloud` folder of iCloud for Windows.
 
+**Debian, Ubuntu and derivatives** can install `icloud-keychain_<version>_amd64.deb` from the
+same release instead (`sudo apt install ./icloud-keychain_*_amd64.deb`); **Arch** builds the
+same bundle with `packaging/arch/PKGBUILD` (`makepkg -si`). Both install to
+`/opt/icloud-keychain`, add `icloud-keychain` and `icp` commands and a menu entry, and put the
+autofill add-on in Firefox's system add-on folder so Firefox keeps it (see below).
+
 **Supported systems:** 64-bit x86 Linux with glibc 2.34 or newer, which covers Ubuntu 22.04+,
 Debian 12+, Fedora 35+, Linux Mint 21+, Arch, Manjaro, and openSUSE Tumbleweed. Alpine (musl)
 and ARM machines are not supported by the AppImage; run from source there. The window uses
@@ -166,19 +172,29 @@ The `extension/` folder works in Chromium based browsers and Firefox.
 
 ### Setting it up from the app
 
-Open **Settings › Browser Extension**. The app lists the browsers it finds (Firefox, Chrome,
-Chromium, Brave, Edge, Vivaldi, Opera, Helium, Zen, LibreWolf and their Flatpak or Snap
-versions). Click **Connect** next to one, then add the extension in that browser as the row
-explains: **Copy Folder** copies the folder to choose, **Open Browser** opens it and copies the
-address of its extensions page. (Browsers only let you add an unpublished extension yourself,
-so this one step stays in the browser.)
+Open **Browsers** in the sidebar. It lists the browsers on this computer (Firefox, Zen,
+LibreWolf, Floorp, Waterfox, Chrome, Chromium, Brave, Edge, Vivaldi, Opera, Helium, Thorium, also
+as Flatpak or Snap) and, dimmed, the supported ones that aren't installed. Click **Connect** next
+to a browser, then add the extension:
+
+- **Chromium-based browsers** only accept an unpublished extension from their own extensions
+  page: **Install Extension** opens the browser and copies that page's address, **Copy Folder**
+  copies the folder to choose after turning on Developer mode and clicking Load unpacked.
+- **Firefox forks and Developer/Nightly builds** can turn off the add-on signature check:
+  **Keep Installed** does that in each profile, then **Install Extension** opens the browser's
+  install prompt. This lets the browser install any unsigned add-on, so only add files you trust.
+- **Firefox from your distribution** (Arch, Debian, ...) loads unsigned add-ons from its system
+  folder. The .deb and Arch packages put the add-on there; with the AppImage, **Keep Installed**
+  copies it there after asking for your password. Restart Firefox and allow the add-on.
+- **Firefox from Mozilla** (its own downloads and the Ubuntu Snap) keeps only add-ons Mozilla
+  signed, so there the extension is a temporary add-on that Firefox removes when it quits.
 
 ### Pairing
 
-Like iCloud Passwords on Windows, the extension asks for a six-digit code the first time. Click
-**Show Code** in **Settings › Browser Extension** and type it into the extension's popup. The
-code lasts two minutes and five tries; each browser then keeps its own key, and **Remove** in the
-same list unpairs it. Until a browser is paired, the native host gives it no logins.
+Like iCloud Passwords on Windows, the extension asks for a six-digit code the first time, and
+the app pops it up by itself (or click **Show Code** in **Browsers**). The code lasts two minutes
+and five tries; each browser then keeps its own key, listed under **Paired Browsers** where
+**Remove** unpairs it. Until a browser is paired, the native host gives it no logins.
 
 The steps below do the same by hand.
 

@@ -47,6 +47,10 @@ async function forward(message) {
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message && message.cmd === "requestPairing") {
+    nativeRequest({ cmd: "requestPairing" }).then(sendResponse);
+    return true;
+  }
   if (message && message.cmd === "pair") {
     pair(String(message.code || "")).then(sendResponse);
     return true;

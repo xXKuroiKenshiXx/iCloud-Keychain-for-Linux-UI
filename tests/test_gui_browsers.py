@@ -83,6 +83,34 @@ class BrowserTests(unittest.TestCase):
         browsers.disconnect(inst)
         self.assertFalse(browsers.status(inst).host)
 
+    def test_firefox_fork_can_turn_off_the_signature_check(self):
+        profile = self.home / ".librewolf/abc.default"
+        profile.mkdir(parents=True)
+        (profile / "prefs.js").write_text("")
+        inst = next(i for i in browsers.scan() if i.spec.key == "librewolf")
+        self.assertFalse(browsers.status(inst).unsigned_ok)
+        self.assertEqual(browsers.keep_option(inst), "pref")   # forks don't enforce signing
+        self.assertEqual(browsers.turn_off_signing(inst), 1)
+        self.assertEqual(browsers.turn_off_signing(inst), 1)   # idempotent
+        self.assertEqual((profile / "user.js").read_text().count(browsers.SIGNING_PREF), 1)
+        self.assertTrue(browsers.status(inst).unsigned_ok)
+        browsers.connect(inst)
+        self.assertIn("Install Extension", browsers.next_step(inst, browsers.status(inst), "pref"))
+
+    def test_release_firefox_without_known_flags_only_takes_a_temporary_add_on(self):
+        (self.home / ".mozilla/firefox").mkdir(parents=True)
+        inst = next(i for i in browsers.scan() if i.spec.key == "firefox")
+        self.assertEqual(browsers.keep_option(inst), "")
+        with mock.patch.object(browsers, "build_flags",
+                               return_value={"MOZ_REQUIRE_SIGNING": True, "MOZ_UNSIGNED_SYSTEM_SCOPE": True}), \
+             mock.patch.object(browsers, "system_installed", return_value=False):
+            self.assertEqual(browsers.keep_option(inst), "system")
+
+    def test_xpi_holds_the_extension(self):
+        import zipfile
+        with zipfile.ZipFile(browsers.build_xpi()) as z:
+            self.assertIn("manifest.json", z.namelist())
+
     def test_appimage_starts_the_host_through_itself(self):
         with mock.patch.dict(os.environ, {"APPIMAGE": "/apps/iCloud.AppImage"}):
             self.assertEqual(browsers.host_command(), ["/apps/iCloud.AppImage", "--host"])

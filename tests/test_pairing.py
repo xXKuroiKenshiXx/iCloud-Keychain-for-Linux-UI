@@ -79,6 +79,11 @@ class GatedHostTests(PairingTests):
         m = host.gated({"cmd": "match", "domain": "example.com", "token": r["token"]}, self.store)
         self.assertEqual(m["credentials"][0]["password"], "pw")
 
+    def test_extension_can_ask_for_a_code_without_seeing_it(self):
+        r = host.gated({"cmd": "requestPairing"}, self.store)
+        self.assertEqual(r, {"ok": True})
+        self.assertIsNotNone(pairing.pending_code())
+
     def test_wrong_pair_code_is_explained(self):
         pairing.new_code()
         r = host.gated({"cmd": "pair", "code": "abc"}, self.store)

@@ -198,6 +198,7 @@ class Controller(QObject):
     setupReport = pyqtSignal(str, str)     # kind, text (from the installer thread)
     wifiSaved = pyqtSignal(str, str)       # ssid, outcome (from the NetworkManager thread)
     browsersChanged = pyqtSignal()
+    keepDone = pyqtSignal(bool)
     pairingChanged = pyqtSignal()
 
     def __init__(self, anisette_url: str | None = None, bridge=None):
@@ -252,6 +253,8 @@ class Controller(QObject):
         self._pairing_tick = QTimer(self)
         self._pairing_tick.setInterval(1000)
         self._pairing_tick.timeout.connect(self._on_pairing_tick)
+        self._pairing_tick.start()      # also notices codes the extension asks for
+        self.keepDone.connect(self._on_keep_done)
         self._watcher = QFileSystemWatcher(self)
         self._reload_tick = QTimer(self, singleShot=True, interval=800)
         self._reload_tick.timeout.connect(self._reload_from_disk)
@@ -650,16 +653,27 @@ class Controller(QObject):
 
     # ---- browser extension -------------------------------------------------------------------
     def _browser_rows(self) -> list:
-        rows = []
+        """Every supported browser: the installed ones with their state, then the rest."""
+        rows, found = [], set()
         for inst in browsers.scan():
             st = browsers.status(inst)
+            keep = browsers.keep_option(inst) if inst.spec.family == browsers.FIREFOX else ""
+            found.add(inst.spec.key)
             rows.append({"key": inst.key, "name": inst.label, "family": inst.spec.family,
-                         "ready": st.ready, "connected": st.host, "extension": st.extension,
-                         "temporary": st.temporary, "canOpen": bool(inst.launch),
-                         "sandboxOk": st.sandbox_ok,
+                         "installed": True, "ready": st.ready, "connected": st.host,
+                         "extension": st.extension, "temporary": st.temporary,
+                         "canOpen": bool(inst.launch), "sandboxOk": st.sandbox_ok,
+                         "keep": keep, "unsignedOk": st.unsigned_ok,
                          "flatpakCommand": browsers.flatpak_permission_command(inst)
                          if not st.sandbox_ok else "",
-                         "step": self._t(browsers.next_step(inst, st))})
+                         "step": self._t(browsers.next_step(inst, st, keep))})
+        for spec in browsers.supported():
+            if spec.key not in found:
+                rows.append({"key": spec.key, "name": spec.name, "family": spec.family,
+                             "installed": False, "ready": False, "connected": False,
+                             "extension": "missing", "temporary": False, "canOpen": False,
+                             "sandboxOk": True, "keep": "", "unsignedOk": False,
+                             "flatpakCommand": "", "step": self._t("Not installed")})
         return rows
 
     @pyqtProperty("QVariantList", notify=browsersChanged)
@@ -713,6 +727,48 @@ class Controller(QObject):
         browsers.open_browser(inst)
         self.toast.emit(self._t("Paste the copied address into {name}'s address bar").format(name=inst.label))
 
+    @pyqtSlot(str)
+    def installExtension(self, key: str) -> None:
+        """Firefox forks that accept unsigned add-ons: open the browser's install prompt.
+        Otherwise open the browser on its extensions page (address copied)."""
+        inst = self._install(key)
+        if inst is None:
+            return
+        try:
+            browsers.install_extension_files()
+            if inst.spec.family == browsers.FIREFOX and browsers.status(inst).unsigned_ok:
+                browsers.install_prompt(inst)
+                self.toast.emit(self._t("Confirm the add-on in {name}").format(name=inst.label))
+                return
+        except OSError as error:
+            self._append_log("error", f"Could not prepare the extension: {error}")
+        self.openBrowserExtensions(key)
+
+    @pyqtSlot(str)
+    def keepInstalled(self, key: str) -> None:
+        """Lets a Firefox-family browser keep the add-on after a restart."""
+        inst = self._install(key)
+        if inst is None:
+            return
+        option = browsers.keep_option(inst)
+        if option == "pref":
+            n = browsers.turn_off_signing(inst)
+            self._append_log("info", f"Allowed unsigned add-ons in {n} {inst.label} profile(s)")
+            self.toast.emit(self._t("Restart {name}, then click Install Extension").format(name=inst.label))
+            self.refreshBrowsers()
+            return
+        if option == "system":
+            def work():
+                ok, error = browsers.system_install()
+                self.logged.emit("info" if ok else "error",
+                                 "Installed the add-on for Firefox" if ok else f"Could not install the add-on: {error}")
+                self.keepDone.emit(ok)
+            threading.Thread(target=work, daemon=True).start()
+
+    def _on_keep_done(self, ok: bool) -> None:
+        self.toast.emit(self._t("Restart Firefox and allow the add-on") if ok else self._t("The add-on wasn't installed"))
+        self.refreshBrowsers()
+
     @pyqtSlot()
     def copyExtensionFolder(self) -> None:
         QGuiApplication.clipboard().setText(str(browsers.extension_dir()))
@@ -745,14 +801,12 @@ class Controller(QObject):
     def startPairing(self) -> None:
         self._paired_count = len(pairing.paired_browsers())
         self._pairing = pairing.new_code()
-        self._pairing_tick.start()
         self.pairingChanged.emit()
 
     @pyqtSlot()
     def cancelPairing(self) -> None:
         pairing.cancel_code()
         self._pairing = None
-        self._pairing_tick.stop()
         self.pairingChanged.emit()
 
     @pyqtSlot(str)
@@ -761,17 +815,23 @@ class Controller(QObject):
         self.pairingChanged.emit()
 
     def _on_pairing_tick(self) -> None:
-        paired = pairing.paired_browsers()
-        if len(paired) > self._paired_count:
-            self._pairing = None
-            self._pairing_tick.stop()
+        try:
+            pending = pairing.pending_code()
+            paired = pairing.paired_browsers()
+        except OSError:
+            return
+        if self._pairing and len(paired) > self._paired_count:
             name = paired[-1].get("browser") or "Browser"
             self._append_log("info", f"Paired with {name}")
             self.toast.emit(self._t("Paired with {name}").format(name=name))
-        elif pairing.pending_code() is None:
             self._pairing = None
-            self._pairing_tick.stop()
-        self.pairingChanged.emit()
+            self.pairingChanged.emit()
+            return
+        if pending and (not self._pairing or pending["code"] != self._pairing["code"]):
+            self._paired_count = len(paired)   # a browser asked for a code
+        if pending != self._pairing or pending:
+            self._pairing = pending
+            self.pairingChanged.emit()
 
     # ---- reload when a sync elsewhere updates the vault -------------------------------------
     def _watch_vault(self) -> None:

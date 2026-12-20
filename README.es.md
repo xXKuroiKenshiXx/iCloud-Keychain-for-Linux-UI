@@ -45,6 +45,12 @@ ICP_ANISETTE_URL=http://127.0.0.1:6969 ./iCloud-Keychain-x86_64.AppImage --cli s
 Al abrirlo ofrece agregarse a tu menú de aplicaciones (se copia a `~/Applications` y crea
 la entrada con su ícono; desde Ajustes se puede quitar).
 
+**Debian, Ubuntu y derivadas** pueden instalar en cambio `icloud-keychain_<versión>_amd64.deb`
+de la misma release (`sudo apt install ./icloud-keychain_*_amd64.deb`); en **Arch** se arma con
+`packaging/arch/PKGBUILD` (`makepkg -si`). Ambos instalan en `/opt/icloud-keychain`, agregan los
+comandos `icloud-keychain` e `icp` y la entrada del menú, y ponen el complemento de
+autocompletado en la carpeta de complementos del sistema de Firefox para que no lo borre.
+
 **Sistemas compatibles:** Linux x86 de 64 bits con glibc 2.34 o más nuevo: Ubuntu 22.04+,
 Debian 12+, Fedora 35+, Linux Mint 21+, Arch, Manjaro y openSUSE Tumbleweed. Alpine (musl) y
 equipos ARM no son compatibles con el AppImage; ahí se usa desde el código fuente. La ventana
@@ -156,19 +162,30 @@ La carpeta `extension/` funciona en navegadores Chromium y Firefox. Seguí la se
 
 ### Configurarla desde la app
 
-Abrí **Ajustes › Extensión del navegador**. La app muestra los navegadores que encuentra (Firefox,
-Chrome, Chromium, Brave, Edge, Vivaldi, Opera, Helium, Zen, LibreWolf y sus versiones Flatpak o
-Snap). Hacé clic en **Conectar** al lado de uno y agregá la extensión en ese navegador como indica
-la fila: **Copiar carpeta** copia la carpeta a elegir y **Abrir navegador** lo abre y copia la
-dirección de su página de extensiones. (Los navegadores solo dejan agregar a mano una extensión no
-publicada, así que ese paso queda en el navegador.)
+Abrí **Navegadores** en la barra lateral. Muestra los navegadores de esta computadora (Firefox,
+Zen, LibreWolf, Floorp, Waterfox, Chrome, Chromium, Brave, Edge, Vivaldi, Opera, Helium, Thorium,
+también en Flatpak o Snap) y, atenuados, los compatibles que no están instalados. Hacé clic en
+**Conectar** al lado de uno y agregá la extensión:
+
+- **Navegadores basados en Chromium:** solo aceptan una extensión no publicada desde su página
+  de extensiones. **Instalar extensión** abre el navegador y copia la dirección de esa página;
+  **Copiar carpeta** copia la carpeta a elegir con el modo de desarrollador y Cargar descomprimida.
+- **Derivados de Firefox y Firefox Developer/Nightly:** **Mantener instalada** apaga la
+  verificación de firmas en cada perfil y después **Instalar extensión** abre el aviso de
+  instalación. Eso deja instalar cualquier complemento sin firmar, así que solo agregá archivos
+  de confianza.
+- **Firefox de tu distribución** (Arch, Debian…): carga complementos sin firmar desde su carpeta
+  del sistema. Los paquetes .deb y de Arch lo ponen ahí; con el AppImage, **Mantener instalada**
+  lo copia pidiendo tu contraseña. Reiniciá Firefox y permití el complemento.
+- **Firefox de Mozilla** (su descarga oficial y el Snap de Ubuntu): solo conserva complementos
+  firmados por Mozilla, así que ahí la extensión es temporal y se borra al cerrarlo.
 
 ### Vinculación
 
-Como iCloud Passwords en Windows, la extensión pide un código de seis dígitos la primera vez.
-Hacé clic en **Mostrar código** en **Ajustes › Extensión del navegador** y escribilo en la
-ventana de la extensión. El código dura dos minutos y cinco intentos; después cada navegador
-guarda su propia clave, y **Quitar** en la misma lista lo desvincula. Hasta vincularlo, el host
+Como iCloud Passwords en Windows, la extensión pide un código de seis dígitos la primera vez y
+la app lo muestra sola en una ventana (o hacé clic en **Mostrar código** en **Navegadores**). El
+código dura dos minutos y cinco intentos; después cada navegador guarda su propia clave y
+aparece en **Navegadores vinculados**, donde **Quitar** lo desvincula. Hasta vincularlo, el host
 nativo no le da ninguna contraseña.
 
 ## Seguridad
