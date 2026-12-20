@@ -29,6 +29,8 @@ PY="$APPDIR/usr/python/bin/python3"
 find "$APPDIR/usr/python" -name '__pycache__' -type d -prune -exec rm -rf {} +
 rm -rf "$APPDIR/usr/python/lib/python3.12/test" "$APPDIR/usr/python/lib/python3.12/idlelib"
 
+mkdir -p "$APPDIR/usr/share/icp"
+cp -r "$ROOT/extension" "$APPDIR/usr/share/icp/extension"
 install -m 755 "$ROOT/packaging/AppRun" "$APPDIR/AppRun"
 install -m 644 "$ROOT/packaging/icloud-keychain.desktop" "$APPDIR/icloud-keychain.desktop"
 rsvg-convert -w 256 -h 256 "$ROOT/icp/gui/qml/icon.svg" -o "$APPDIR/icloud-keychain.png"

@@ -154,6 +154,23 @@ con **Cambiar ícono…**.
 La carpeta `extension/` funciona en navegadores Chromium y Firefox. Seguí la sección *Set up the browser extension* del
 [README en inglés](README.md#browser-extension) y ejecutá `host/install.sh`.
 
+### Configurarla desde la app
+
+Abrí **Ajustes › Extensión del navegador**. La app muestra los navegadores que encuentra (Firefox,
+Chrome, Chromium, Brave, Edge, Vivaldi, Opera, Helium, Zen, LibreWolf y sus versiones Flatpak o
+Snap). Hacé clic en **Conectar** al lado de uno y agregá la extensión en ese navegador como indica
+la fila: **Copiar carpeta** copia la carpeta a elegir y **Abrir navegador** lo abre y copia la
+dirección de su página de extensiones. (Los navegadores solo dejan agregar a mano una extensión no
+publicada, así que ese paso queda en el navegador.)
+
+### Vinculación
+
+Como iCloud Passwords en Windows, la extensión pide un código de seis dígitos la primera vez.
+Hacé clic en **Mostrar código** en **Ajustes › Extensión del navegador** y escribilo en la
+ventana de la extensión. El código dura dos minutos y cinco intentos; después cada navegador
+guarda su propia clave, y **Quitar** en la misma lista lo desvincula. Hasta vincularlo, el host
+nativo no le da ninguna contraseña.
+
 ## Seguridad
 
 - La ventana no tiene acceso a la red propio; solo se conectan el motor y, si está activado, la

@@ -23,7 +23,8 @@ from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkRequest
 from PyQt6.QtQml import QQmlApplicationEngine, QQmlNetworkAccessManagerFactory
 from PyQt6.QtQuick import QQuickImageProvider
 
-from . import extras, i18n, icons
+from . import browsers, extras, i18n, icons
+from ..vault import pairing
 from . import setup as anisette_setup
 from .bridge import IcpBridge
 
@@ -196,6 +197,8 @@ class Controller(QObject):
     appearanceChanged = pyqtSignal()
     setupReport = pyqtSignal(str, str)     # kind, text (from the installer thread)
     wifiSaved = pyqtSignal(str, str)       # ssid, outcome (from the NetworkManager thread)
+    browsersChanged = pyqtSignal()
+    pairingChanged = pyqtSignal()
 
     def __init__(self, anisette_url: str | None = None, bridge=None):
         super().__init__()
@@ -243,6 +246,12 @@ class Controller(QObject):
         if hints is not None and hasattr(hints, "colorSchemeChanged"):
             hints.colorSchemeChanged.connect(lambda *_: self._appearance_updated())
         self.wifiSaved.connect(self._on_wifi_saved)
+        self._browsers: list = []
+        self._pairing: dict | None = None
+        self._paired_count = 0
+        self._pairing_tick = QTimer(self)
+        self._pairing_tick.setInterval(1000)
+        self._pairing_tick.timeout.connect(self._on_pairing_tick)
         self._watcher = QFileSystemWatcher(self)
         self._reload_tick = QTimer(self, singleShot=True, interval=800)
         self._reload_tick.timeout.connect(self._reload_from_disk)
@@ -638,6 +647,131 @@ class Controller(QObject):
                 "failed": "Couldn't save “{ssid}” to this computer"}[outcome]
         self._append_log("info" if outcome != "failed" else "error", text.format(ssid=ssid))
         self.toast.emit(self._t(text).format(ssid=ssid))
+
+    # ---- browser extension -------------------------------------------------------------------
+    def _browser_rows(self) -> list:
+        rows = []
+        for inst in browsers.scan():
+            st = browsers.status(inst)
+            rows.append({"key": inst.key, "name": inst.label, "family": inst.spec.family,
+                         "ready": st.ready, "connected": st.host, "extension": st.extension,
+                         "temporary": st.temporary, "canOpen": bool(inst.launch),
+                         "sandboxOk": st.sandbox_ok,
+                         "flatpakCommand": browsers.flatpak_permission_command(inst)
+                         if not st.sandbox_ok else "",
+                         "step": self._t(browsers.next_step(inst, st))})
+        return rows
+
+    @pyqtProperty("QVariantList", notify=browsersChanged)
+    def browsers(self):
+        return self._browsers
+
+    @pyqtProperty(str, constant=True)
+    def extensionFolder(self):
+        return str(browsers.extension_dir())
+
+    @pyqtSlot()
+    def refreshBrowsers(self) -> None:
+        try:
+            self._browsers = self._browser_rows()
+        except OSError as error:
+            self._append_log("error", f"Could not look for browsers: {error}")
+            self._browsers = []
+        self.browsersChanged.emit()
+
+    def _install(self, key: str):
+        return next((i for i in browsers.scan() if i.key == key), None)
+
+    @pyqtSlot(str)
+    def connectBrowser(self, key: str) -> None:
+        inst = self._install(key)
+        if inst is None:
+            return
+        try:
+            browsers.connect(inst, self.bridge.anisette_url or "")
+            self._append_log("info", f"Connected the extension host to {inst.label}")
+        except OSError as error:
+            self._append_log("error", f"Could not connect {inst.label}: {error}")
+            self.toast.emit(self._t("Couldn't connect {name}").format(name=inst.label))
+        self.refreshBrowsers()
+
+    @pyqtSlot(str)
+    def disconnectBrowser(self, key: str) -> None:
+        inst = self._install(key)
+        if inst is not None:
+            browsers.disconnect(inst)
+        self.refreshBrowsers()
+
+    @pyqtSlot(str)
+    def openBrowserExtensions(self, key: str) -> None:
+        """Opens the browser and copies its extensions page address, since browsers refuse
+        to open internal pages for other programs."""
+        inst = self._install(key)
+        if inst is None:
+            return
+        QGuiApplication.clipboard().setText(browsers.extensions_url(inst))
+        browsers.open_browser(inst)
+        self.toast.emit(self._t("Paste the copied address into {name}'s address bar").format(name=inst.label))
+
+    @pyqtSlot()
+    def copyExtensionFolder(self) -> None:
+        QGuiApplication.clipboard().setText(str(browsers.extension_dir()))
+        self.toast.emit(self._t("Copied the extension folder"))
+
+    @pyqtSlot(str)
+    def copyText(self, text: str) -> None:
+        QGuiApplication.clipboard().setText(text)
+        self.toast.emit(self._t("Copied"))
+
+    # pairing a browser with a six-digit code, like iCloud Passwords on Windows
+    @pyqtProperty(str, notify=pairingChanged)
+    def pairingCode(self):
+        return self._pairing["code"] if self._pairing else ""
+
+    @pyqtProperty(int, notify=pairingChanged)
+    def pairingSecondsLeft(self):
+        if not self._pairing:
+            return 0
+        return max(0, int(self._pairing["expires"] - time.time()))
+
+    @pyqtProperty("QVariantList", notify=pairingChanged)
+    def pairedBrowsers(self):
+        try:
+            return pairing.paired_browsers()
+        except OSError:
+            return []
+
+    @pyqtSlot()
+    def startPairing(self) -> None:
+        self._paired_count = len(pairing.paired_browsers())
+        self._pairing = pairing.new_code()
+        self._pairing_tick.start()
+        self.pairingChanged.emit()
+
+    @pyqtSlot()
+    def cancelPairing(self) -> None:
+        pairing.cancel_code()
+        self._pairing = None
+        self._pairing_tick.stop()
+        self.pairingChanged.emit()
+
+    @pyqtSlot(str)
+    def forgetBrowser(self, browser_id: str) -> None:
+        pairing.forget(browser_id)
+        self.pairingChanged.emit()
+
+    def _on_pairing_tick(self) -> None:
+        paired = pairing.paired_browsers()
+        if len(paired) > self._paired_count:
+            self._pairing = None
+            self._pairing_tick.stop()
+            name = paired[-1].get("browser") or "Browser"
+            self._append_log("info", f"Paired with {name}")
+            self.toast.emit(self._t("Paired with {name}").format(name=name))
+        elif pairing.pending_code() is None:
+            self._pairing = None
+            self._pairing_tick.stop()
+        self.pairingChanged.emit()
 
     # ---- reload when a sync elsewhere updates the vault -------------------------------------
     def _watch_vault(self) -> None:

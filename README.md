@@ -164,6 +164,24 @@ Widgets window.
 
 The `extension/` folder works in Chromium based browsers and Firefox.
 
+### Setting it up from the app
+
+Open **Settings › Browser Extension**. The app lists the browsers it finds (Firefox, Chrome,
+Chromium, Brave, Edge, Vivaldi, Opera, Helium, Zen, LibreWolf and their Flatpak or Snap
+versions). Click **Connect** next to one, then add the extension in that browser as the row
+explains: **Copy Folder** copies the folder to choose, **Open Browser** opens it and copies the
+address of its extensions page. (Browsers only let you add an unpublished extension yourself,
+so this one step stays in the browser.)
+
+### Pairing
+
+Like iCloud Passwords on Windows, the extension asks for a six-digit code the first time. Click
+**Show Code** in **Settings › Browser Extension** and type it into the extension's popup. The
+code lasts two minutes and five tries; each browser then keeps its own key, and **Remove** in the
+same list unpairs it. Until a browser is paired, the native host gives it no logins.
+
+The steps below do the same by hand.
+
 ### Chrome, Chromium, Helium, or Brave
 
 1. Open your browser's extensions page (e.g. `chrome://extensions`, `helium://extensions`) and turn on **Developer

@@ -63,6 +63,92 @@ Glass {
                 }
             }
 
+            // ---------------------------------------------------------- browser extension
+            // Like iCloud Passwords on Windows: connect a browser once, then pair it with
+            // the six-digit code shown here.
+            Section {
+                id: extensionSection
+                title: root.tt("Browser Extension")
+                Component.onCompleted: icp.refreshBrowsers()
+                SettingRow {
+                    icon: "lock"
+                    title: icp.pairingCode !== "" ? root.tt("Enter this code in the extension") : root.tt("Pair a browser")
+                    detail: icp.pairingCode !== ""
+                            ? root.tt("Expires in {n} seconds").replace("{n}", icp.pairingSecondsLeft)
+                            : root.tt("The extension asks for a code the first time you use it.")
+                    last: icp.pairedBrowsers.length === 0 && icp.browsers.length === 0
+                    Text {
+                        visible: icp.pairingCode !== ""
+                        text: icp.pairingCode.substring(0, 3) + " " + icp.pairingCode.substring(3)
+                        color: Theme.text; font.pixelSize: 26; font.weight: Font.Bold
+                        font.family: "monospace"; font.letterSpacing: 2
+                    }
+                    GlassButton {
+                        compact: true
+                        prominent: icp.pairingCode === ""
+                        text: icp.pairingCode !== "" ? root.tt("Cancel") : root.tt("Show Code")
+                        onClicked: icp.pairingCode !== "" ? icp.cancelPairing() : icp.startPairing()
+                    }
+                }
+                Repeater {
+                    model: icp.pairedBrowsers
+                    delegate: SettingRow {
+                        required property var modelData
+                        required property int index
+                        icon: "check"
+                        title: modelData.browser
+                        detail: root.tt("Paired {date}").replace("{date}", new Date(modelData.paired * 1000).toLocaleDateString())
+                        last: index === icp.pairedBrowsers.length - 1 && icp.browsers.length === 0
+                        GlassButton { compact: true; destructive: true; text: root.tt("Remove"); onClicked: icp.forgetBrowser(modelData.id) }
+                    }
+                }
+                Repeater {
+                    model: icp.browsers
+                    delegate: SettingRow {
+                        required property var modelData
+                        required property int index
+                        icon: "globe"
+                        title: modelData.name
+                        detail: modelData.step
+                        last: index === icp.browsers.length - 1
+                        Icon { visible: modelData.ready; name: "check"; size: 18; color: "#5fd68e" }
+                        GlassButton {
+                            visible: modelData.flatpakCommand !== ""
+                            compact: true
+                            text: root.tt("Copy Command")
+                            onClicked: icp.copyText(modelData.flatpakCommand)
+                        }
+                        GlassButton {
+                            visible: modelData.connected && !modelData.ready && modelData.canOpen
+                            compact: true
+                            text: root.tt("Open Browser")
+                            onClicked: icp.openBrowserExtensions(modelData.key)
+                        }
+                        GlassButton {
+                            visible: modelData.connected && !modelData.ready
+                            compact: true
+                            icon: "folder"
+                            text: root.tt("Copy Folder")
+                            onClicked: icp.copyExtensionFolder()
+                        }
+                        GlassButton {
+                            compact: true
+                            prominent: !modelData.connected
+                            text: modelData.connected ? root.tt("Disconnect") : root.tt("Connect")
+                            onClicked: modelData.connected ? icp.disconnectBrowser(modelData.key) : icp.connectBrowser(modelData.key)
+                        }
+                    }
+                }
+                SettingRow {
+                    visible: icp.browsers.length === 0
+                    last: true
+                    icon: "warn"
+                    title: root.tt("No supported browsers found")
+                    detail: root.tt("Firefox, Chrome, Chromium, Brave, Edge, Vivaldi, Opera and their Flatpak or Snap versions are supported.")
+                    GlassButton { compact: true; icon: "sync"; text: root.tt("Scan Again"); onClicked: icp.refreshBrowsers() }
+                }
+            }
+
             // ---------------------------------------------------------- interface
             Section {
                 title: root.tt("Interface")
