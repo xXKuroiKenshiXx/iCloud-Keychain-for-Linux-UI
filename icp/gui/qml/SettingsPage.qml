@@ -51,6 +51,11 @@ Glass {
                     }
                 }
                 SettingRow {
+                    icon: "laptop"
+                    title: root.tt("Open at login")
+                    Toggle { checked: icp.openAtLogin; onToggled: (on) => icp.setOpenAtLogin(on) }
+                }
+                SettingRow {
                     last: true
                     icon: "person"
                     title: root.tt("Status")
@@ -145,6 +150,15 @@ Glass {
                         HoverHandler { id: trashHover }
                     }
                     Toggle { checked: icp.fetchIcons; onToggled: (on) => icp.setFetchIcons(on) }
+                }
+                SettingRow {
+                    icon: "copy"
+                    title: root.tt("Clear copied passwords after")
+                    Segmented {
+                        options: [{ key: "10", label: "10 s" }, { key: "30", label: "30 s" }, { key: "60", label: "60 s" }, { key: "90", label: "90 s" }]
+                        current: String(icp.clipboardSeconds)
+                        onPicked: (key) => icp.setClipboardSeconds(parseInt(key))
+                    }
                 }
                 SettingRow {
                     last: true

@@ -14,10 +14,10 @@ ApplicationWindow {
     color: Theme.window
     font.family: "Noto Sans"
 
-    property string section: "all"          // all | codes | wifi | security | account | settings
+    property string section: "all"          // all | codes | groups | wifi | hme | security | account | settings
     property var selected: null
     property string query: ""
-    readonly property bool vaultSection: section === "all" || section === "codes" || section === "wifi" || section === "security"
+    readonly property bool vaultSection: ["all", "codes", "groups", "wifi", "hme", "security"].indexOf(section) >= 0
     readonly property bool needsSignIn: icp.items.length === 0 && !icp.signedIn
     readonly property bool needsSetup: needsSignIn && icp.anisetteState === 0
     readonly property bool showSetup: section === "setup" || (needsSetup && (vaultSection || section === "account"))
@@ -27,23 +27,27 @@ ApplicationWindow {
     function matches(item) {
         if (section === "codes" && !item.totp) return false
         if (section === "security" && !atRisk(item)) return false
+        if (section === "groups" && !item.group) return false
         if (section === "wifi" && !isWifi(item)) return false
         if (section === "all" && isWifi(item)) return false
         if (!query) return true
         var q = query.toLowerCase()
-        return (item.display + " " + item.name + " " + item.site + " " + item.username).toLowerCase().indexOf(q) >= 0
+        // Never the password: search covers what is shown, plus the group and the notes.
+        return [item.display, item.name, item.site, item.username, item.group, item.notes, item.forwardTo]
+            .join(" ").toLowerCase().indexOf(q) >= 0
     }
     function count(kind) {
         var n = 0
+        if (kind === "hme") return icp.aliases.length
         for (var i = 0; i < icp.items.length; i++) {
             var it = icp.items[i]
-            if (kind === "codes" ? !!it.totp : kind === "wifi" ? isWifi(it) : kind === "security" ? atRisk(it) : !isWifi(it)) n++
+            if (kind === "codes" ? !!it.totp : kind === "wifi" ? isWifi(it) : kind === "security" ? atRisk(it) : kind === "groups" ? !!it.group : !isWifi(it)) n++
         }
         return n
     }
     readonly property var visibleItems: {
-        icp.items; section; query
-        return icp.items.filter(matches)
+        icp.items; icp.aliases; section; query
+        return (section === "hme" ? icp.aliases : icp.items).filter(matches)
     }
 
     onSelectedChanged: list.syncCurrent()
@@ -52,17 +56,35 @@ ApplicationWindow {
         if (!selected) return
         for (var i = 0; i < visibleItems.length; i++) {
             var it = visibleItems[i]
-            if (it.iconKey === selected.iconKey && it.username === selected.username && it.name === selected.name) return
+            if (it.iconKey === selected.iconKey && it.username === selected.username && it.name === selected.name) {
+                if (it !== selected) selected = it   // the same login, reloaded from disk
+                return
+            }
         }
         selected = null
     }
+
+    // Keyboard: Ctrl+F search, Ctrl+C password, Ctrl+B user name, Ctrl+T code, Ctrl+R sync.
+    readonly property bool textSelected: activeFocusItem !== null && activeFocusItem.selectedText !== undefined && activeFocusItem.selectedText.length > 0
+    Shortcut { sequence: "Ctrl+F"; onActivated: { if (!win.vaultSection) win.section = "all"; search.forceActiveFocus(); search.selectAll() } }
+    Shortcut {
+        sequences: [StandardKey.Copy]
+        enabled: win.selected !== null && !!win.selected.password && !win.textSelected
+        onActivated: icp.copy(win.selected.password)
+    }
+    Shortcut { sequence: "Ctrl+B"; enabled: win.selected !== null && !!win.selected.username; onActivated: icp.copy(win.selected.username) }
+    Shortcut {
+        sequence: "Ctrl+T"
+        enabled: win.selected !== null && !!win.selected.totp
+        onActivated: { var c = icp.totp(win.selected.totp); if (c.code) icp.copy(c.code) }
+    }
+    Shortcut { sequence: "Ctrl+R"; enabled: !icp.busy && icp.signedIn; onActivated: icp.sync() }
 
     Connections {
         target: icp
         function onToast(message) { toast.show(message) }
         function onPromptChanged() { if (icp.prompt.kind !== "") win.section = "account" }
         function onVaultChanged() {
-            win.selected = null
             if (icp.items.length > 0 && win.section === "account" && icp.stage === "done") win.section = "all"
         }
     }
@@ -139,7 +161,9 @@ ApplicationWindow {
                     model: [
                         { key: "all", label: "All", icon: "grid" },
                         { key: "codes", label: "Codes", icon: "clock" },
+                        { key: "groups", label: "Shared Groups", icon: "person" },
                         { key: "wifi", label: "Wi-Fi", icon: "wifi" },
+                        { key: "hme", label: "Hide My Email", icon: "note" },
                         { key: "security", label: "Security", icon: "warn" }
                     ]
                     delegate: SidebarRow {
@@ -286,7 +310,7 @@ ApplicationWindow {
                             }
                         }
                         Text {
-                            text: win.section === "codes" ? icp.tr("Codes", icp.languageRevision) : win.section === "wifi" ? icp.tr("Wi-Fi", icp.languageRevision) : win.section === "security" ? icp.tr("Security", icp.languageRevision) : icp.tr("All Passwords", icp.languageRevision)
+                            text: win.section === "codes" ? icp.tr("Codes", icp.languageRevision) : win.section === "wifi" ? icp.tr("Wi-Fi", icp.languageRevision) : win.section === "security" ? icp.tr("Security", icp.languageRevision) : win.section === "groups" ? icp.tr("Shared Groups", icp.languageRevision) : win.section === "hme" ? icp.tr("Hide My Email", icp.languageRevision) : icp.tr("All Passwords", icp.languageRevision)
                             color: Theme.text; font.pixelSize: 22; font.weight: Font.Bold
                             Layout.fillWidth: true
                             Layout.leftMargin: 10
@@ -387,7 +411,7 @@ ApplicationWindow {
                                             elide: Text.ElideRight; Layout.fillWidth: true
                                         }
                                         Text {
-                                            text: modelData.wifi ? icp.tr("Wi-Fi", icp.languageRevision) : (modelData.username || icp.tr("No user name", icp.languageRevision))
+                                            text: modelData.wifi ? icp.tr("Wi-Fi", icp.languageRevision) : (modelData.username || icp.tr("No user name", icp.languageRevision)) + (win.section === "groups" && modelData.group ? " · " + modelData.group : "")
                                             textFormat: Text.PlainText
                                             color: Theme.secondary(0.62); font.pixelSize: 12 + 1
                                             elide: Text.ElideRight; Layout.fillWidth: true

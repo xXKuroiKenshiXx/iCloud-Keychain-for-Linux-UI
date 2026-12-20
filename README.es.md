@@ -111,8 +111,19 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[gui]'
 **Cerrar sesión…** en Cuenta de Apple deja la computadora en tu llavero (el próximo inicio solo
 pide tu contraseña de Apple) o la quita por completo (pedirá de nuevo un código de desbloqueo).
 Las redes Wi-Fi muestran un código QR para conectar otro teléfono.
-La sección Seguridad marca en rojo las contraseñas poco seguras y reutilizadas, calculadas en este
-ordenador como lo hace la app Contraseñas de Apple; no se envía nada a ningún sitio.
+La sección Seguridad marca en rojo las contraseñas poco seguras y reutilizadas, calculadas en esta
+computadora como lo hace la app Contraseñas de Apple; no se envía nada a ningún lado.
+**Grupos compartidos** lista los accesos que te compartieron, y **Ocultar mi correo** muestra las
+direcciones guardadas por `icp show` o `icp sync` (la ventana nunca inicia sesión en la web para eso).
+Una red Wi-Fi también se puede guardar en NetworkManager con **Guardar en esta computadora**.
+
+Las contraseñas copiadas no aparecen en el historial del portapapeles de KDE y se borran a los 10,
+30, 60 o 90 segundos (Ajustes), o al cerrar la ventana. La búsqueda cubre nombres, sitios,
+usuarios, grupos y notas, nunca contraseñas. La lista se recarga sola cuando una sincronización
+desde el navegador o la terminal actualiza la bóveda, y **Abrir al iniciar sesión** abre la
+ventana con tu sesión. Teclado: **Ctrl+F** buscar, **Ctrl+C** copiar la contraseña, **Ctrl+B** el
+usuario, **Ctrl+T** el código, **Ctrl+R** sincronizar. Varias de estas ideas vienen de
+[icp-gui](https://github.com/Mrarthtato/icp-gui) de Arthur Lee (MIT).
 
 Después la bóveda se abre sola al iniciar la app y el botón redondo de **sincronizar** la
 actualiza. En **Ajustes** están el idioma, los íconos de los sitios y una consola de depuración

@@ -10,7 +10,8 @@ Item {
     property bool revealed: false
     property var code: ({})
     signal copyRequested(string text)
-    readonly property string shownName: entry ? icp.displayName(entry.iconKey, entry.name, entry.title || "", icp.iconRevision) : ""
+    readonly property string shownName: entry ? (entry.alias ? entry.name : icp.displayName(entry.iconKey, entry.name, entry.title || "", icp.iconRevision)) : ""
+    readonly property bool isAlias: !!entry && entry.alias === true
 
     property string qrSource: ""
     Timer { id: qrTimer; interval: 60000; onTriggered: { root.qrSource = ""; icp.forgetQr() } }
@@ -83,7 +84,7 @@ Item {
                     }
                     Row {
                         spacing: 6
-                        GlassButton { visible: root.entry && !root.entry.wifi; compact: true; text: icp.tr("Change Icon…", icp.languageRevision); onClicked: iconDialog.open() }
+                        GlassButton { visible: root.entry && !root.entry.wifi && !root.isAlias; compact: true; text: icp.tr("Change Icon…", icp.languageRevision); onClicked: iconDialog.open() }
                         GlassButton {
                             compact: true; text: icp.tr("Reset Icon", icp.languageRevision)
                             visible: root.entry && icp.isCustomIcon(root.entry.iconKey, icp.iconRevision)
@@ -169,13 +170,14 @@ Item {
                     spacing: 0
 
                     FieldRow {
-                        title: root.entry && root.entry.wifi ? icp.tr("Network", icp.languageRevision) : icp.tr("User name", icp.languageRevision)
+                        title: root.entry && root.entry.wifi ? icp.tr("Network", icp.languageRevision) : root.entry && root.entry.alias ? icp.tr("Email", icp.languageRevision) : icp.tr("User name", icp.languageRevision)
                         value: root.entry ? (root.entry.username || "—") : ""
                         copyable: root.entry && !!root.entry.username
                         onCopy: root.copyRequested(root.entry.username)
                     }
-                    Divider {}
+                    Divider { visible: !root.isAlias }
                     FieldRow {
+                        visible: !root.isAlias
                         title: icp.tr("Password", icp.languageRevision)
                         value: root.entry ? (root.revealed ? root.entry.password : "••••••••••••") : ""
                         mono: root.revealed
@@ -193,6 +195,15 @@ Item {
                         trailing: root.code.expires ? Math.max(0, Math.round(root.code.expires - Date.now() / 1000)) + "s" : ""
                         copyable: true
                         onCopy: root.copyRequested(root.code.code)
+                    }
+                    Divider { visible: root.isAlias && !!root.entry.forwardTo }
+                    FieldRow {
+                        visible: root.isAlias && !!root.entry.forwardTo
+                        title: icp.tr("Forwards to", icp.languageRevision)
+                        value: root.isAlias ? root.entry.forwardTo : ""
+                        trailing: root.isAlias && !root.entry.active ? icp.tr("Inactive", icp.languageRevision) : ""
+                        copyable: true
+                        onCopy: root.copyRequested(root.entry.forwardTo)
                     }
                     Divider { visible: root.entry && !!root.entry.site }
                     FieldRow {
@@ -213,6 +224,16 @@ Item {
                 Layout.preferredWidth: column.width
                 Layout.topMargin: 6
                 spacing: 16
+                GlassButton {
+                    Layout.alignment: Qt.AlignHCenter
+                    icon: "wifi"
+                    text: icp.tr("Save to This Computer", icp.languageRevision)
+                    onClicked: icp.saveWifi(root.entry.username || root.entry.name, root.entry.password || "")
+                    HoverHandler { id: saveWifiHover }
+                    ToolTip.visible: saveWifiHover.hovered
+                    ToolTip.delay: 300
+                    ToolTip.text: icp.tr("Adds this network to NetworkManager as a WPA/WPA2 personal network. Your system may ask for permission.", icp.languageRevision)
+                }
                 GlassButton {
                     objectName: "qrButton"
                     Layout.alignment: Qt.AlignHCenter

@@ -114,6 +114,17 @@ only needs your Apple Account password) or removes it completely (the next sign-
 device passcode again). Wi-Fi networks show a QR code another phone can scan to join.
 The Security section lists weak and reused passwords with a red mark, worked out on this computer
 the way Apple's Passwords app does; nothing is sent anywhere.
+**Shared Groups** lists the logins shared with you, and **Hide My Email** shows the addresses
+cached by `icp show` or `icp sync` (the window itself never signs in to the web for them).
+A Wi-Fi network can also be saved to NetworkManager with **Save to This Computer**.
+
+Copied passwords are hidden from KDE's clipboard history and cleared after 10, 30, 60 or 90
+seconds (Settings), or when the window closes. Search covers names, sites, user names, groups
+and notes, never passwords. The list reloads by itself when a sync from the browser helper or
+a terminal updates the vault, and **Open at login** starts the window with your session.
+Keyboard: **Ctrl+F** search, **Ctrl+C** copy the password, **Ctrl+B** the user name, **Ctrl+T**
+the verification code, **Ctrl+R** sync. Several of these ideas come from Arthur Lee's
+[icp-gui](https://github.com/Mrarthtato/icp-gui) (MIT).
 
 After that the vault opens on start, the round **Sync** button refreshes it, and the window
 also signs in again by itself when the iCloud session expires. **Settings** has the language,

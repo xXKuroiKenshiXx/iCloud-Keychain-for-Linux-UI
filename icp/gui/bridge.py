@@ -95,7 +95,7 @@ class IcpBridge(QObject):
 
     def load_vault(self) -> list[dict]:
         from icp.vault.store import load_vault
-        return credential_items(load_vault())
+        return credential_items(load_vault(strict=True))
 
     def signed_in(self) -> bool:
         from icp.auth import session

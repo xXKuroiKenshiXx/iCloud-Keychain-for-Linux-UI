@@ -16,19 +16,21 @@ import threading
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import QCoreApplication, QEvent, QObject, QTimer, QUrl, pyqtProperty, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import (QCoreApplication, QEvent, QFileSystemWatcher, QMimeData, QObject, QTimer, QUrl,
+                          pyqtProperty, pyqtSignal, pyqtSlot)
 from PyQt6.QtGui import QGuiApplication, QIcon, QImage
 from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkRequest
 from PyQt6.QtQml import QQmlApplicationEngine, QQmlNetworkAccessManagerFactory
 from PyQt6.QtQuick import QQuickImageProvider
 
-from . import i18n, icons
+from . import extras, i18n, icons
 from . import setup as anisette_setup
 from .bridge import IcpBridge
 
 QML_DIR = Path(__file__).resolve().parent / "qml"
 LOG_LIMIT = 2000
 CLIPBOARD_CLEAR_MS = 30_000
+CLIPBOARD_CHOICES = (10, 30, 60, 90)   # seconds
 
 
 def mask_account(value: str) -> str:
@@ -193,6 +195,7 @@ class Controller(QObject):
     sortChanged = pyqtSignal()
     appearanceChanged = pyqtSignal()
     setupReport = pyqtSignal(str, str)     # kind, text (from the installer thread)
+    wifiSaved = pyqtSignal(str, str)       # ssid, outcome (from the NetworkManager thread)
 
     def __init__(self, anisette_url: str | None = None, bridge=None):
         super().__init__()
@@ -210,6 +213,8 @@ class Controller(QObject):
         self._busy = False
         self._pending: list[dict] | None = None
         self._raw: list[dict] = []
+        self._aliases: list[dict] = []
+        self._copied: str | None = None
         self.icon_store: icons.IconStore | None = None
         self._prefs = self._read_prefs()
         self._language = i18n.resolve(self._prefs.get("language", "system"))
@@ -237,6 +242,16 @@ class Controller(QObject):
         hints = QGuiApplication.styleHints() if QGuiApplication.instance() else None
         if hints is not None and hasattr(hints, "colorSchemeChanged"):
             hints.colorSchemeChanged.connect(lambda *_: self._appearance_updated())
+        self.wifiSaved.connect(self._on_wifi_saved)
+        self._watcher = QFileSystemWatcher(self)
+        self._reload_tick = QTimer(self, singleShot=True, interval=800)
+        self._reload_tick.timeout.connect(self._reload_from_disk)
+        self._watcher.fileChanged.connect(lambda *_: self._reload_tick.start())
+        self._watcher.directoryChanged.connect(lambda *_: self._reload_tick.start())
+        QTimer.singleShot(0, self._watch_vault)
+        app = QGuiApplication.instance()
+        if app is not None:
+            app.aboutToQuit.connect(self._clear_copied)
         QTimer.singleShot(0, self._load_saved)
         QTimer.singleShot(0, self._autostart_anisette)
 
@@ -248,6 +263,10 @@ class Controller(QObject):
     @pyqtProperty("QVariantList", notify=logChanged)
     def log(self):
         return self._log
+
+    @pyqtProperty("QVariantList", notify=vaultChanged)
+    def aliases(self):
+        return self._aliases
 
     @pyqtProperty(str, notify=changed)
     def status(self):
@@ -557,10 +576,87 @@ class Controller(QObject):
 
     @pyqtSlot(str)
     def copy(self, text: str) -> None:
+        """Copies `text`, marked so KDE's clipboard history skips it, and clears it after the
+        chosen time (or on quit) unless something else was copied meanwhile."""
+        data = QMimeData()
+        data.setText(text)
+        data.setData("x-kde-passwordManagerHint", b"secret")
         clipboard = QGuiApplication.clipboard()
-        clipboard.setText(text)
-        QTimer.singleShot(CLIPBOARD_CLEAR_MS, lambda: clipboard.clear() if clipboard.text() == text else None)
-        self.toast.emit(self._t("Copied — clears in 30 seconds"))
+        clipboard.setMimeData(data)
+        self._copied = text
+        seconds = self.clipboardSeconds
+        QTimer.singleShot(seconds * 1000, lambda: self._clear_copied(text))
+        self.toast.emit(self._t("Copied — clears in {n} seconds").format(n=seconds))
+
+    def _clear_copied(self, text: str | None = None) -> None:
+        clipboard = QGuiApplication.clipboard()
+        target = self._copied if text is None else text
+        if clipboard is not None and target is not None and clipboard.text() == target:
+            clipboard.clear()
+        if text is None or text == self._copied:
+            self._copied = None
+
+    @pyqtProperty(int, notify=changed)
+    def clipboardSeconds(self):
+        value = self._prefs.get("clipboard_seconds", CLIPBOARD_CLEAR_MS // 1000)
+        return value if value in CLIPBOARD_CHOICES else CLIPBOARD_CLEAR_MS // 1000
+
+    @pyqtSlot(int)
+    def setClipboardSeconds(self, seconds: int) -> None:
+        self._prefs["clipboard_seconds"] = seconds if seconds in CLIPBOARD_CHOICES else CLIPBOARD_CLEAR_MS // 1000
+        self._write_prefs()
+        self.changed.emit()
+
+    # ---- open at login ----------------------------------------------------------------------
+    @pyqtProperty(bool, notify=setupChanged)
+    def openAtLogin(self):
+        return extras.open_at_login()
+
+    @pyqtSlot(bool)
+    def setOpenAtLogin(self, enabled: bool) -> None:
+        try:
+            extras.set_open_at_login(enabled)
+        except OSError as error:
+            self._append_log("error", f"Could not change open at login: {error}")
+        self.setupChanged.emit()
+
+    # ---- Wi-Fi -> NetworkManager ------------------------------------------------------------
+    @pyqtSlot(str, str)
+    def saveWifi(self, ssid: str, password: str) -> None:
+        def work():
+            try:
+                outcome = "added" if extras.save_wifi(ssid, password) else "exists"
+            except extras.WifiError as error:
+                self.logged.emit("error", str(error))
+                outcome = "failed"
+            self.wifiSaved.emit(ssid, outcome)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_wifi_saved(self, ssid: str, outcome: str) -> None:
+        text = {"added": "Saved “{ssid}” to this computer's Wi-Fi networks",
+                "exists": "This computer already knows “{ssid}”",
+                "failed": "Couldn't save “{ssid}” to this computer"}[outcome]
+        self._append_log("info" if outcome != "failed" else "error", text.format(ssid=ssid))
+        self.toast.emit(self._t(text).format(ssid=ssid))
+
+    # ---- reload when a sync elsewhere updates the vault -------------------------------------
+    def _watch_vault(self) -> None:
+        try:
+            from .. import paths
+            vault = paths.vault_file()
+        except Exception:  # noqa: BLE001
+            return
+        targets = [str(vault.parent)] + ([str(vault)] if vault.exists() else [])
+        current = set(self._watcher.files()) | set(self._watcher.directories())
+        missing = [t for t in targets if t not in current and Path(t).exists()]
+        if missing:
+            self._watcher.addPaths(missing)
+
+    def _reload_from_disk(self) -> None:
+        self._watch_vault()
+        if self.bridge.busy:
+            return
+        self._load_saved(quiet=True)
 
     @pyqtSlot(str, result="QVariantMap")
     def totp(self, uri: str):
@@ -880,10 +976,13 @@ class Controller(QObject):
         self.logChanged.emit()
 
     # ---- engine events -----------------------------------------------------------------
-    def _load_saved(self) -> None:
+    def _load_saved(self, quiet: bool = False) -> None:
+        self._aliases = extras.load_alias_items()
         try:
             items = self.bridge.load_vault()
         except Exception as error:  # noqa: BLE001
+            if quiet:  # a background reload never empties a list that is already showing
+                return
             self._append_log("warning", f"Saved vault unavailable: {error}")
             from ..auth.session import SessionError
             if isinstance(error, SessionError):
@@ -893,7 +992,8 @@ class Controller(QObject):
         self._set_items(items)
         if items:
             self._set(stage="done", status=self._t("{n} passwords").format(n=len(items)))
-            self._append_log("info", f"Opened the local vault with {len(items)} passwords")
+            if not quiet:
+                self._append_log("info", f"Opened the local vault with {len(items)} passwords")
 
     def _on_message(self, event: dict) -> None:
         kind = event.get("type")
@@ -1058,6 +1158,7 @@ class Controller(QObject):
                        "sidebar": self.sidebarStyle,
                        "sidebar_visible": bool(self._prefs.get("sidebar_visible", True)),
                        "appearance": self.appearance,
+                       "clipboard_seconds": self.clipboardSeconds,
                        "last_account": str(self._prefs.get("last_account") or "")}, handle)
 
     # ---- helpers -----------------------------------------------------------------------
