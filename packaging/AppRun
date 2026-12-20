@@ -2,6 +2,7 @@
 # AppImage entry point: the Liquid Glass window by default, the icp CLI with --cli and the
 # browser extension's native host with --host.
 HERE="$(dirname "$(readlink -f "$0")")"
+export APPDIR="${APPDIR:-$HERE}"   # set by the AppImage runtime; the .deb runs it from /opt
 unset PYTHONPATH PYTHONHOME
 export PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1
 PY="$HERE/usr/python/bin/python3"

@@ -1,0 +1,20 @@
+# Arch Linux package: repackages the .deb published with each release (same bundle as the
+# AppImage, installed to /opt/icloud-keychain, plus the Firefox system add-on).
+# Build and install: makepkg -si   (bump pkgver and sha256sums for a new release)
+pkgname=icloud-keychain-bin
+pkgver=1.1.0
+pkgrel=1
+pkgdesc="iCloud Passwords on Linux: passwords, verification codes, Wi-Fi and browser autofill"
+arch=('x86_64')
+url="https://github.com/xXKuroiKenshiXx/iCloud-Keychain-for-Linux-UI"
+license=('MIT')
+depends=('libglvnd' 'libxkbcommon' 'fontconfig' 'dbus')
+provides=('icloud-keychain' 'icp')
+conflicts=('icloud-keychain')
+options=('!strip' '!debug')
+source=("$url/releases/download/v$pkgver/icloud-keychain_${pkgver}_amd64.deb")
+sha256sums=('SKIP')
+
+package() {
+    bsdtar -xf data.tar.* -C "$pkgdir"
+}

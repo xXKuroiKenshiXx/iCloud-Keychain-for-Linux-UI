@@ -42,3 +42,43 @@ OUT="$ROOT/dist/iCloud-Keychain-x86_64.AppImage"
 ARCH=x86_64 "$WORK/appimagetool" --appimage-extract-and-run --no-appstream "$APPDIR" "$OUT"
 (cd "$ROOT/dist" && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256")
 echo "Built $OUT"
+
+# The same bundle as a .deb (Debian, Ubuntu and derivatives; the Arch package repackages it).
+# It installs to /opt/icloud-keychain and also puts the autofill add-on in Firefox's system
+# add-on folder, so distribution builds of Firefox keep it after a restart.
+VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/pyproject.toml")"
+DEB="$WORK/deb"
+mkdir -p "$DEB/opt" "$DEB/usr/bin" "$DEB/usr/share/applications" \
+         "$DEB/usr/share/icons/hicolor/256x256/apps" "$DEB/DEBIAN" \
+         "$DEB/usr/lib/mozilla/extensions/{ec8030f7-c20a-464f-9b0e-13a3a9e97384}"
+cp -a "$APPDIR" "$DEB/opt/icloud-keychain"
+ln -s /opt/icloud-keychain/AppRun "$DEB/usr/bin/icloud-keychain"
+printf '#!/bin/sh\nexec /opt/icloud-keychain/AppRun --cli "$@"\n' > "$DEB/usr/bin/icp"
+chmod 755 "$DEB/usr/bin/icp"
+install -m 644 "$ROOT/packaging/icloud-keychain.desktop" "$DEB/usr/share/applications/"
+install -m 644 "$APPDIR/icloud-keychain.png" "$DEB/usr/share/icons/hicolor/256x256/apps/"
+"$PY" -c 'import pathlib, sys, zipfile
+src, out = pathlib.Path(sys.argv[1]), sys.argv[2]
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    for f in sorted(src.iterdir()):
+        if f.is_file():
+            z.write(f, f.name)' "$ROOT/extension" \
+    "$DEB/usr/lib/mozilla/extensions/{ec8030f7-c20a-464f-9b0e-13a3a9e97384}/icp-linux@local.xpi"
+cat > "$DEB/DEBIAN/control" <<CONTROL
+Package: icloud-keychain
+Version: $VERSION
+Architecture: amd64
+Maintainer: iCloud Keychain for Linux UI <noreply@users.noreply.github.com>
+Depends: libegl1, libgl1, libxkbcommon0, libfontconfig1, libdbus-1-3
+Section: utils
+Priority: optional
+Homepage: https://github.com/xXKuroiKenshiXx/iCloud-Keychain-for-Linux-UI
+Description: iCloud Passwords on Linux
+ Browse, copy and autofill the passwords, verification codes and Wi-Fi
+ networks in your iCloud Keychain, with a browser extension for Firefox
+ and Chromium-based browsers.
+CONTROL
+DEB_OUT="$ROOT/dist/icloud-keychain_${VERSION}_amd64.deb"
+dpkg-deb --root-owner-group --build "$DEB" "$DEB_OUT" >/dev/null
+(cd "$ROOT/dist" && sha256sum "$(basename "$DEB_OUT")" > "$(basename "$DEB_OUT").sha256")
+echo "Built $DEB_OUT"
