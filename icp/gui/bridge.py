@@ -71,6 +71,7 @@ class IcpBridge(QObject):
         self._recent: list[str] = []
         self._username = ""
         self._password = ""
+        self._write_op = None
 
     @property
     def busy(self) -> bool:
@@ -83,6 +84,12 @@ class IcpBridge(QObject):
 
     def sync(self) -> None:
         self._run(self._sync)
+
+    def write(self, op: dict, apply: bool) -> None:
+        """Edit or create a login in iCloud Keychain (icp/keychain/write.py). With apply=False
+        it is a dry run: the records are built and checked, nothing is sent."""
+        self._write_op = (dict(op), bool(apply))
+        self._run(self._write)
 
     def respond(self, kind: str, value) -> None:
         if not self.busy:
@@ -197,3 +204,34 @@ class IcpBridge(QObject):
         if code == 0:
             self.message.emit({"type": "passwords", "items": self.load_vault()})
         return code
+
+    def _write(self) -> int:
+        from icp.cli.app import _append_vault, _patch_vault, _write_session
+        from icp.keychain import write as keychain_write
+        op, apply = self._write_op
+        self._write_op = None
+        lock = None
+        try:
+            lock, client = _write_session(argparse.Namespace(anisette=self.anisette_url))
+            if op["kind"] == "edit":
+                changes = keychain_write.Changes(**op["changes"])
+                result = keychain_write.edit(client, op["domain"], op["username"], changes,
+                                             apply=apply, uuid=op.get("uuid") or None)
+                if apply:
+                    _patch_vault(op["domain"], op["username"], result["login"],
+                                 result.get("sidecar"), result.get("old_uuid", ""))
+            else:
+                result = keychain_write.create(
+                    client, op["site"], op["username"], op["password"], title=op.get("title"),
+                    notes=op.get("notes"), apply=apply)
+                if apply:
+                    _append_vault(result["login_item"], result.get("sidecar_item"))
+        finally:
+            if lock:
+                lock.close()
+        self.message.emit({"type": "write", "kind": op["kind"], "applied": apply,
+                           "diff": [str(line) for line in result.get("diff") or []],
+                           "warnings": [str(line) for line in result.get("warnings") or []]})
+        if apply:
+            self.message.emit({"type": "passwords", "items": self.load_vault()})
+        return 0

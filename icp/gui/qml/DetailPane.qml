@@ -10,6 +10,9 @@ Item {
     property bool revealed: false
     property var code: ({})
     signal copyRequested(string text)
+    signal editRequested()
+    // Logins in your own keychain can be edited; shared groups, Wi-Fi and Hide My Email can't.
+    readonly property bool editable: !!entry && !entry.alias && !entry.wifi && !entry.group && icp.signedIn
     readonly property string shownName: entry ? (entry.alias ? entry.name : icp.displayName(entry.iconKey, entry.name, entry.title || "", icp.iconRevision)) : ""
     readonly property bool isAlias: !!entry && entry.alias === true
 
@@ -84,6 +87,7 @@ Item {
                     }
                     Row {
                         spacing: 6
+                        GlassButton { visible: root.editable; compact: true; prominent: true; text: icp.tr("Edit", icp.languageRevision); onClicked: root.editRequested() }
                         GlassButton { visible: root.entry && !root.entry.wifi && !root.isAlias; compact: true; text: icp.tr("Change Icon…", icp.languageRevision); onClicked: iconDialog.open() }
                         GlassButton {
                             compact: true; text: icp.tr("Reset Icon", icp.languageRevision)

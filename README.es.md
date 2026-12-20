@@ -188,6 +188,23 @@ código dura dos minutos y cinco intentos; después cada navegador guarda su pro
 aparece en **Navegadores vinculados**, donde **Quitar** lo desvincula. Hasta vincularlo, el host
 nativo no le da ninguna contraseña.
 
+## Editar y agregar contraseñas (experimental)
+
+Elegí una contraseña y hacé clic en **Editar** para cambiar su título, sitio web, nombre de
+usuario, contraseña o notas, o para eliminarla; **Más › Nueva contraseña…** agrega una. El cambio
+va al llavero de iCloud y por lo tanto a todos tus dispositivos. Guardar hace primero una prueba:
+arma los registros nuevos, los cifra, los vuelve a descifrar y los compara en esta computadora
+sin enviar nada, y una confirmación muestra qué cambiaría. Solo **Guardar en iCloud** lo envía.
+
+El código de escritura es de Baaasty, de las propuestas cerradas
+[#18](https://github.com/Sank6/iCloud-Keychain-for-Linux/pull/18) y
+[#19](https://github.com/Sank6/iCloud-Keychain-for-Linux/pull/19) (MIT). Guarda una copia cifrada
+de cada registro antes de cambiarlo (`icp restore <uuid> --apply`), Apple rechaza el cambio si
+otro dispositivo lo modificó un momento antes, eliminar manda a Eliminados recientemente, y
+cualquier error bloquea las escrituras hasta `icp write-state --clear`. El formato de Apple no es
+público: probalo primero con una contraseña creada para eso. Los grupos compartidos, las redes
+Wi-Fi y Ocultar mi correo siguen siendo de solo lectura.
+
 ## Seguridad
 
 - La ventana no tiene acceso a la red propio; solo se conectan el motor y, si está activado, la

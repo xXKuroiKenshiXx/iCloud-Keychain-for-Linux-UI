@@ -291,11 +291,13 @@ ApplicationWindow {
                                     y: moreButton.height + 6
                                     x: moreButton.width - width
                                     entries: [
+                                        { text: icp.tr("New Password…", icp.languageRevision), icon: "key", enabled: icp.signedIn && !icp.busy },
                                         { text: icp.tr("Generate Password…", icp.languageRevision), icon: "wand" },
                                         { text: icp.tr("Export Passwords…", icp.languageRevision), icon: "export", enabled: icp.items.length > 0 }
                                     ]
                                     onPicked: (index) => {
-                                        if (index === 0) generator.show()
+                                        if (index === 0) loginEditor.add()
+                                        else if (index === 1) generator.show()
                                         else exportWarning.open()
                                     }
                                 }
@@ -467,6 +469,7 @@ ApplicationWindow {
                         anchors.fill: parent
                         entry: win.selected
                         onCopyRequested: (text) => icp.copy(text)
+                        onEditRequested: loginEditor.edit(win.selected)
                     }
                 }
             }
@@ -676,6 +679,213 @@ ApplicationWindow {
                 color: Theme.secondary(0.6); font.pixelSize: 12
             }
             GlassButton { Layout.fillWidth: true; text: icp.tr("Cancel", icp.languageRevision); onClicked: pairingPopup.close() }
+        }
+    }
+
+    // ---------------------------------------------------------------- edit / new login
+    // Changes go to iCloud Keychain and every device. Save first runs a dry run (nothing is
+    // sent); the confirmation below shows what would change, and only its button saves.
+    Popup {
+        id: loginEditor
+        objectName: "loginEditor"
+        parent: Overlay.overlay
+        property var entry: null
+        readonly property bool adding: entry === null
+        function edit(item) {
+            entry = item
+            titleField.text = item.title || ""
+            siteField.text = item.domain || ""
+            userField.text = item.username || ""
+            passwordField.text = item.password || ""
+            notesField.text = item.notes || ""
+            open()
+        }
+        function add() {
+            entry = null
+            for (const f of [titleField, siteField, userField, passwordField, notesField]) f.text = ""
+            open()
+        }
+        function form() {
+            return { title: titleField.text, site: siteField.text.trim(), username: userField.text,
+                     password: passwordField.text, notes: notesField.text }
+        }
+        anchors.centerIn: parent
+        width: 460
+        padding: 24
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.35) }
+        enter: Transition { enabled: icp.animations; NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 180 } }
+        background: Rectangle { radius: 22; color: Theme.popup; border.width: 1; border.color: Theme.overlay(0.18) }
+        onClosed: passwordField.shown = false
+        contentItem: ColumnLayout {
+            spacing: 10
+            RowLayout {
+                spacing: 10
+                Icon { name: "key"; size: 20; color: Theme.accent }
+                Text {
+                    text: loginEditor.adding ? icp.tr("New Password", icp.languageRevision) : icp.tr("Edit Password", icp.languageRevision)
+                    color: Theme.text; font.pixelSize: 18; font.weight: Font.Bold
+                }
+            }
+            Text { text: icp.tr("Title", icp.languageRevision); color: Theme.secondary(0.6); font.pixelSize: 12 }
+            Field { id: titleField; Layout.fillWidth: true; placeholderText: icp.tr("Optional", icp.languageRevision) }
+            Text { text: icp.tr("Website", icp.languageRevision); color: Theme.secondary(0.6); font.pixelSize: 12 }
+            Field { id: siteField; Layout.fillWidth: true; leading: "globe"; placeholderText: "example.com"; inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase }
+            Text { text: icp.tr("User name", icp.languageRevision); color: Theme.secondary(0.6); font.pixelSize: 12 }
+            Field { id: userField; Layout.fillWidth: true; leading: "person"; inputMethodHints: Qt.ImhNoAutoUppercase }
+            Text { text: icp.tr("Password", icp.languageRevision); color: Theme.secondary(0.6); font.pixelSize: 12 }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Field { id: passwordField; Layout.fillWidth: true; leading: "key"; secret: true }
+                GlassButton { compact: true; icon: "wand"; implicitWidth: implicitHeight; onClicked: { passwordField.text = icp.generatePassword(); passwordField.shown = true } }
+            }
+            Text { text: icp.tr("Notes", icp.languageRevision); color: Theme.secondary(0.6); font.pixelSize: 12 }
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 80
+                radius: 12
+                color: Theme.inset(0.30)
+                border.width: 1
+                border.color: Theme.overlay(0.14)
+                ScrollView {
+                    anchors.fill: parent
+                    anchors.margins: 4
+                    TextArea {
+                        id: notesField
+                        wrapMode: TextEdit.Wrap
+                        color: Theme.text
+                        font.pixelSize: 14
+                        background: null
+                    }
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                visible: !loginEditor.adding && (siteField.text.trim() !== (loginEditor.entry ? loginEditor.entry.domain : "") || userField.text !== (loginEditor.entry ? loginEditor.entry.username : ""))
+                wrapMode: Text.WordWrap
+                text: icp.tr("Changing the website or user name saves a new copy and then deletes the old one.", icp.languageRevision)
+                color: Theme.warningText; font.pixelSize: 12
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 6
+                spacing: 10
+                GlassButton {
+                    visible: !loginEditor.adding
+                    destructive: true
+                    icon: "trash"
+                    text: icp.tr("Delete", icp.languageRevision)
+                    onClicked: { icp.previewDelete(loginEditor.entry); loginEditor.close() }
+                }
+                Item { Layout.fillWidth: true }
+                GlassButton { text: icp.tr("Cancel", icp.languageRevision); onClicked: loginEditor.close() }
+                GlassButton {
+                    prominent: true
+                    enabled: !icp.busy && siteField.text.trim() !== "" && userField.text !== "" && passwordField.text !== ""
+                    text: icp.tr("Save", icp.languageRevision)
+                    onClicked: {
+                        if (loginEditor.adding) icp.previewAdd(loginEditor.form())
+                        else icp.previewEdit(loginEditor.entry, loginEditor.form())
+                        loginEditor.close()
+                    }
+                }
+            }
+        }
+    }
+
+    Popup {
+        id: writeConfirm
+        objectName: "writeConfirm"
+        parent: Overlay.overlay
+        readonly property var preview: icp.writePreview
+        readonly property bool deleting: preview.kind === "delete"
+        Connections {
+            target: icp
+            function onWriteChanged() {
+                if (icp.writePreview.kind && !writeConfirm.opened) writeConfirm.open()
+                else if (!icp.writePreview.kind && writeConfirm.opened) writeConfirm.close()
+            }
+        }
+        onClosed: if (icp.writePreview.kind) icp.cancelWrite()
+        anchors.centerIn: parent
+        width: 460
+        padding: 24
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.35) }
+        enter: Transition { enabled: icp.animations; NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 180 } }
+        background: Rectangle { radius: 22; color: Theme.popup; border.width: 1; border.color: Qt.rgba(1, 0.75, 0.36, 0.4) }
+        contentItem: ColumnLayout {
+            spacing: 12
+            RowLayout {
+                spacing: 10
+                Icon { name: writeConfirm.deleting ? "trash" : "sync"; size: 20; color: "#ffbe5c" }
+                Text {
+                    text: writeConfirm.deleting ? icp.tr("Delete This Password?", icp.languageRevision) : icp.tr("Save to iCloud Keychain?", icp.languageRevision)
+                    color: Theme.text; font.pixelSize: 18; font.weight: Font.Bold
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: writeConfirm.deleting
+                      ? icp.tr("It moves to Recently Deleted on all your devices, where you can recover it.", icp.languageRevision)
+                      : icp.tr("This changes it on all your devices. A copy of the old version stays on this computer.", icp.languageRevision)
+                color: Theme.secondary(0.75); font.pixelSize: 13; lineHeight: 1.2
+            }
+            Rectangle {
+                visible: !writeConfirm.deleting
+                Layout.fillWidth: true
+                implicitHeight: diffColumn.implicitHeight + 24
+                radius: 14
+                color: Theme.inset(0.45)
+                border.width: 1
+                border.color: Theme.overlay(0.12)
+                Column {
+                    id: diffColumn
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    spacing: 4
+                    Repeater {
+                        model: writeConfirm.preview.diff || []
+                        delegate: Text {
+                            required property var modelData
+                            width: diffColumn.width
+                            text: modelData
+                            wrapMode: Text.WrapAnywhere
+                            textFormat: Text.PlainText
+                            color: Theme.text; font.pixelSize: 12; font.family: "DejaVu Sans Mono"
+                        }
+                    }
+                }
+            }
+            Repeater {
+                model: writeConfirm.preview.warnings || []
+                delegate: Text {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    text: modelData
+                    wrapMode: Text.WordWrap
+                    textFormat: Text.PlainText
+                    color: Theme.warningText; font.pixelSize: 12
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                GlassButton { Layout.fillWidth: true; text: icp.tr("Cancel", icp.languageRevision); onClicked: writeConfirm.close() }
+                GlassButton {
+                    Layout.fillWidth: true
+                    prominent: !writeConfirm.deleting
+                    destructive: writeConfirm.deleting
+                    text: writeConfirm.deleting ? icp.tr("Delete", icp.languageRevision) : icp.tr("Save to iCloud", icp.languageRevision)
+                    onClicked: icp.applyWrite()
+                }
+            }
         }
     }
 

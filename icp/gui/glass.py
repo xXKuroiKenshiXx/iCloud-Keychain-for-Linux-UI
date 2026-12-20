@@ -199,6 +199,7 @@ class Controller(QObject):
     wifiSaved = pyqtSignal(str, str)       # ssid, outcome (from the NetworkManager thread)
     browsersChanged = pyqtSignal()
     keepDone = pyqtSignal(bool)
+    writeChanged = pyqtSignal()
     pairingChanged = pyqtSignal()
 
     def __init__(self, anisette_url: str | None = None, bridge=None):
@@ -255,6 +256,9 @@ class Controller(QObject):
         self._pairing_tick.timeout.connect(self._on_pairing_tick)
         self._pairing_tick.start()      # also notices codes the extension asks for
         self.keepDone.connect(self._on_keep_done)
+        self._write_op: dict | None = None      # the edit/add waiting for confirmation
+        self._write_preview: dict = {}
+        self._writing = False
         self._watcher = QFileSystemWatcher(self)
         self._reload_tick = QTimer(self, singleShot=True, interval=800)
         self._reload_tick.timeout.connect(self._reload_from_disk)
@@ -650,6 +654,95 @@ class Controller(QObject):
                 "failed": "Couldn't save “{ssid}” to this computer"}[outcome]
         self._append_log("info" if outcome != "failed" else "error", text.format(ssid=ssid))
         self.toast.emit(self._t(text).format(ssid=ssid))
+
+    # ---- editing and adding logins (icp/keychain/write.py) -----------------------------------
+    # Every change is first a dry run: the records are built and checked locally, and the
+    # window shows what would change. Only "Save to iCloud" sends it.
+    @staticmethod
+    def edit_changes(item: dict, form: dict) -> dict:
+        """The fields of `form` that differ from `item`, as write.Changes arguments."""
+        changes = {}
+        site = str(form.get("site", "")).strip()
+        if site and site != str(item.get("domain", "")):
+            changes["site"] = site
+        username = str(form.get("username", ""))
+        if "username" in form and username != str(item.get("username", "")):
+            changes["username"] = username
+        for key in ("password", "title", "notes"):
+            if key in form and str(form[key]) != str(item.get(key, "") or ""):
+                changes[key] = str(form[key])
+        return changes
+
+    @pyqtProperty("QVariantMap", notify=writeChanged)
+    def writePreview(self):
+        return self._write_preview
+
+    def _start_write(self, op: dict, apply: bool) -> None:
+        if self.bridge.busy:
+            self.toast.emit(self._t("Wait for the current operation to finish"))
+            return
+        self._write_op = op
+        self._writing = True
+        self._pending = None
+        self._set(error="", busy=True, status=self._t("Checking the change…") if not apply
+                  else self._t("Saving to iCloud Keychain…"))
+        self.bridge.write(op, apply)
+
+    @pyqtSlot("QVariantMap", "QVariantMap")
+    def previewEdit(self, item, form) -> None:
+        item, form = dict(item), dict(form)
+        changes = self.edit_changes(item, form)
+        if not changes:
+            self.toast.emit(self._t("Nothing changed"))
+            return
+        self._start_write({"kind": "edit", "domain": item.get("domain", ""),
+                           "username": item.get("username", ""), "uuid": item.get("uuid", ""),
+                           "changes": changes}, False)
+
+    @pyqtSlot("QVariantMap")
+    def previewDelete(self, item) -> None:
+        item = dict(item)
+        self._start_write({"kind": "edit", "domain": item.get("domain", ""),
+                           "username": item.get("username", ""), "uuid": item.get("uuid", ""),
+                           "changes": {"trash": True}}, False)
+
+    @pyqtSlot("QVariantMap")
+    def previewAdd(self, form) -> None:
+        form = dict(form)
+        site, username, password = (str(form.get(k, "")).strip() for k in ("site", "username", "password"))
+        if not site or not username or not password:
+            self.toast.emit(self._t("Website, user name and password are required"))
+            return
+        self._start_write({"kind": "add", "site": site, "username": username,
+                           "password": str(form.get("password", "")),
+                           "title": str(form.get("title", "")) or None,
+                           "notes": str(form.get("notes", "")) or None}, False)
+
+    @pyqtSlot()
+    def applyWrite(self) -> None:
+        if self._write_op:
+            op, self._write_preview = self._write_op, {}
+            self.writeChanged.emit()
+            self._start_write(op, True)
+
+    @pyqtSlot()
+    def cancelWrite(self) -> None:
+        self._write_op = None
+        self._write_preview = {}
+        self.writeChanged.emit()
+
+    def _on_write_event(self, event: dict) -> None:
+        if event.get("applied"):
+            self._append_log("info", "Saved to iCloud Keychain: " + "; ".join(event.get("diff") or []))
+            self.toast.emit(self._t("Saved to iCloud Keychain"))
+            self._write_op = None
+            return
+        op = self._write_op or {}
+        self._write_preview = {"kind": "delete" if (op.get("changes") or {}).get("trash") else op.get("kind", ""),
+                               "diff": list(event.get("diff") or []),
+                               "warnings": list(event.get("warnings") or []),
+                               "rekey": bool({"site", "username"} & set(op.get("changes") or {}))}
+        self.writeChanged.emit()
 
     # ---- browser extension -------------------------------------------------------------------
     def _browser_rows(self) -> list:
@@ -1204,21 +1297,29 @@ class Controller(QObject):
             self._set(stage="prompt", error="")
         elif kind == "passwords":
             self._pending = list(event.get("items") or [])
+        elif kind == "write":
+            self._on_write_event(event)
         elif kind == "error":
             text = str(event.get("message", "Unknown error"))
             self._append_log("error", text)
             friendly = friendly_error(text, self.bridge.anisette_url, self._t)
             self._set(error=i18n.translate_engine(friendly, self._language) if friendly == text else friendly)
+            if self._writing:
+                self.toast.emit(self._t("Not saved: {reason}").format(reason=text.split(": ", 1)[-1][:120]))
             if "anisette" in text.lower() or "connection" in text.lower():
                 self.checkAnisette()
 
     def _on_finished(self, code: int) -> None:
         self._clear_prompt()
+        writing, self._writing = self._writing, False
+        if writing and code == 0 and self._pending is None:     # a dry run: nothing to reload
+            self._set(busy=False, status=self._t("{n} passwords").format(n=len(self._items)))
+            return
         self._append_log("info" if code == 0 else "error", f"Operation finished (exit {code})")
         if code == 0 and self._pending is not None:
             self._set_items(self._pending)
             self._set(stage="done", busy=False, status=self._t("{n} passwords").format(n=len(self._items)))
-            if self._items:
+            if self._items and not writing:
                 self.toast.emit(self._t("Keychain up to date — {n} passwords").format(n=len(self._items)))
         else:
             self._set(busy=False, stage="done" if self._items else "signin",
