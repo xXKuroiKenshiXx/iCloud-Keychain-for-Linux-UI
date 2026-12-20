@@ -18,6 +18,7 @@ class BrowserTests(unittest.TestCase):
             mock.patch.object(browsers, "_home", return_value=self.home),
             mock.patch.dict(os.environ, {"XDG_DATA_HOME": str(self.home / "data")}),
             mock.patch.object(browsers.shutil, "which", return_value=None),
+            mock.patch.object(browsers.os, "access", return_value=False),   # /opt installs
             mock.patch.object(browsers, "_flatpak_installed", return_value=False),
         ]
         for p in self.patches:
