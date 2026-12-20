@@ -237,6 +237,30 @@ If you ever move this project to a different folder, just run `host/install.sh` 
   always regenerated at the moment you click, so it is never a stale one, and the toolbar popup
   shows the code next to each login (click it to copy).
 
+## Editing and adding passwords (experimental)
+
+Select a password and click **Edit** to change its title, website, user name, password or notes,
+or to delete it; **More › New Password…** adds one. The change goes to iCloud Keychain and so to
+all your devices. Save first does a dry run: the new records are built, encrypted, decrypted
+again and compared on this computer without sending anything, and a confirmation shows what
+would change. Only **Save to iCloud** sends it.
+
+The write path is Baaasty's work from the closed proposals
+[#18](https://github.com/Sank6/iCloud-Keychain-for-Linux/pull/18) and
+[#19](https://github.com/Sank6/iCloud-Keychain-for-Linux/pull/19) (MIT); the CLI has it as
+`icp edit`, `icp add`, `icp restore` and `icp write-state`. Its guards:
+
+- an encrypted backup of every record before it is changed (`icp restore <uuid> --apply`);
+- Apple refuses the save if another device changed the password a moment before;
+- deleting moves it to Recently Deleted, like the Passwords app;
+- changing the website or user name saves a new copy, reads it back and only then deletes the old
+  one, so a failure leaves a duplicate, never a lost password;
+- at most 30 changes an hour, and any failed save blocks further saves until
+  `icp write-state --clear`.
+
+Apple's record format is not public, so try it first on a password you made for testing.
+Shared groups, Wi-Fi networks and Hide My Email addresses stay read-only.
+
 ## Security notes for the desktop app
 
 - The window has no network access of its own; only the engine and the optional icon fetcher
