@@ -9,7 +9,10 @@ def config_dir() -> Path:
     d = Path(base) / "icp"
     d.mkdir(parents=True, exist_ok=True)
     # Tokens and identity are sensitive; keep the directory private.
-    os.chmod(d, 0o700)
+    # Only when needed: a chmod that changes nothing still counts as a change to the folder,
+    # and the window reloads the vault whenever this folder changes.
+    if d.stat().st_mode & 0o777 != 0o700:
+        os.chmod(d, 0o700)
     return d
 
 

@@ -756,6 +756,9 @@ class Controller(QObject):
                          "installed": True, "ready": st.ready, "connected": st.host,
                          "extension": st.extension, "temporary": st.temporary,
                          "canOpen": bool(inst.launch), "sandboxOk": st.sandbox_ok,
+                         "address": browsers.extensions_url(inst),
+                         "setupCommand": browsers.flatpak_permission_command(inst)
+                         if inst.kind == browsers.FLATPAK else "",
                          "keep": keep, "unsignedOk": st.unsigned_ok,
                          "flatpakCommand": browsers.flatpak_permission_command(inst)
                          if not st.sandbox_ok else "",
@@ -1502,6 +1505,22 @@ def create_engine(controller: Controller) -> QQmlApplicationEngine:
     return engine
 
 
+def create_app(argv: list[str]) -> QGuiApplication:
+    """The bundled Qt lacks the module its own file dialog needs, so a packaged copy has to
+    use the system's dialog: Change Icon did nothing without it. The desktop's usual theme
+    plugin (KDE's, for one) isn't bundled either, hence the portal."""
+    before = os.environ.get("QT_QPA_PLATFORMTHEME")
+    if os.environ.get("APPDIR") and before not in ("gtk3", "xdgdesktopportal"):
+        os.environ["QT_QPA_PLATFORMTHEME"] = "xdgdesktopportal"
+    app = QGuiApplication(argv)
+    # Programs started from here (browsers) keep the desktop's own setting.
+    if before is None:
+        os.environ.pop("QT_QPA_PLATFORMTHEME", None)
+    else:
+        os.environ["QT_QPA_PLATFORMTHEME"] = before
+    return app
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="icp-gui")
     parser.add_argument("--anisette", help="anisette service URL (default: $ICP_ANISETTE_URL "
@@ -1515,7 +1534,7 @@ def main(argv=None) -> int:
                             + (["--smoke-test"] if args.smoke_test else []))
     harden_process()
     os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
-    app = QGuiApplication(sys.argv[:1])
+    app = create_app(sys.argv[:1])
     app.setApplicationName("Passwords")
     app.setDesktopFileName("icloud-keychain")
     controller = Controller(args.anisette)

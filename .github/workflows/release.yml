@@ -46,6 +46,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
+          notes=(--generate-notes)
+          [ -f "docs/releases/$TAG.md" ] && notes=(--notes-file "docs/releases/$TAG.md")
           gh release create "$TAG" dist/iCloud-Keychain-x86_64.AppImage dist/iCloud-Keychain-x86_64.AppImage.sha256 \
             dist/icloud-keychain_*_amd64.deb dist/icloud-keychain_*_amd64.deb.sha256 \
-            --repo "$GITHUB_REPOSITORY" --title "iCloud Keychain for Linux UI $TAG" --generate-notes
+            --repo "$GITHUB_REPOSITORY" --title "iCloud Keychain for Linux UI $TAG" "${notes[@]}"

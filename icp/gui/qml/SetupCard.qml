@@ -187,7 +187,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.topMargin: 4
                 spacing: 10
-                Field { id: urlField; Layout.fillWidth: true; leading: "globe"; text: icp.anisetteUrl; placeholderText: "http://127.0.0.1:6969"; onAccepted: useUrl.clicked() }
+                Field { id: urlField; Layout.fillWidth: true; leading: "globe"; readonly property string current: icp.anisetteUrl; onCurrentChanged: text = current; placeholderText: "http://127.0.0.1:6969"; onAccepted: useUrl.clicked() }
                 GlassButton { id: useUrl; Layout.fillWidth: true; prominent: true; text: root.tt("Use This Service"); onClicked: icp.setupUseUrl(urlField.text) }
             }
 

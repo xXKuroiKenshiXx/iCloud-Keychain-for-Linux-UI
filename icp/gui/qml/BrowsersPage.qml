@@ -111,7 +111,11 @@ Glass {
                             compact: true
                             prominent: true
                             text: root.tt("Install Extension")
-                            onClicked: icp.installExtension(modelData.key)
+                            onClicked: {
+                                icp.installExtension(browserRow.modelData.key)
+                                // Firefox forks show their own install prompt; everything else needs steps.
+                                if (!(browserRow.firefox && browserRow.modelData.unsignedOk)) steps.show(browserRow.modelData)
+                            }
                         }
                         GlassButton {
                             visible: browserRow.needsExtension
@@ -155,5 +159,58 @@ Glass {
                 }
             }
         }
+    }
+
+    // Stays open while the person works in the browser, unlike a toast.
+    Popup {
+        id: steps
+        property string browserName
+        property string address
+        property bool firefox: false
+        property string command
+        function show(browser) {
+            browserName = browser.name; address = browser.address; firefox = browser.family === "firefox"; command = browser.setupCommand || ""
+            open()
+        }
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: 500
+        padding: 22
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape
+        Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.35) }
+        background: Rectangle { radius: 22; color: Theme.popup; border.width: 1; border.color: Theme.overlay(0.18) }
+        contentItem: ColumnLayout {
+            spacing: 12
+            Step { font.pixelSize: 18; font.weight: Font.Bold; text: root.tt("Add the extension to {name}").replace("{name}", steps.browserName) }
+            Step { visible: steps.command !== ""; text: root.tt("First, run this command in a terminal, then close {name} completely and open it again.").replace("{name}", steps.browserName) }
+            CopyLine { visible: steps.command !== ""; value: steps.command }
+            Step { text: "1. " + root.tt("Copy the address below, paste it in the address bar of {name} and press Enter.").replace("{name}", steps.browserName) }
+            CopyLine { value: steps.address }
+            Step { text: "2. " + (steps.firefox ? root.tt("Click Load Temporary Add-on and choose manifest.json from the folder below.")
+                                               : root.tt("Turn on Developer mode, then click Load unpacked.")) }
+            Step { text: "3. " + root.tt("In the file window, press Ctrl+L, paste this folder and press Enter.") }
+            CopyLine { value: icp.extensionFolder }
+            Step { text: "4. " + root.tt("Open the extension. It asks for a pairing code, which appears in this app.") }
+            GlassButton { Layout.alignment: Qt.AlignRight; prominent: true; compact: true; text: root.tt("Close"); onClicked: { steps.close(); icp.refreshBrowsers() } }
+        }
+    }
+
+    component Step: Text {
+        Layout.fillWidth: true
+        textFormat: Text.PlainText
+        wrapMode: Text.WordWrap
+        color: Theme.text
+        font.pixelSize: 13
+    }
+
+    component CopyLine: RowLayout {
+        id: line
+        property string value
+        Layout.fillWidth: true
+        spacing: 10
+        Text { Layout.fillWidth: true; text: line.value; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere; color: Theme.accent; font.pixelSize: 12 }
+        GlassButton { compact: true; icon: "copy"; text: root.tt("Copy"); onClicked: icp.copyText(line.value) }
     }
 }

@@ -348,7 +348,10 @@ def disconnect(inst: Install) -> None:
 
 
 def flatpak_permission_command(inst: Install) -> str:
-    return f"flatpak override --user --talk-name={FLATPAK_TALK} {inst.spec.flatpak}"
+    # The folder has to be readable at its real path: picked through the file portal it would
+    # load from another one, and Chromium derives the extension's ID from the path.
+    return (f"flatpak override --user --talk-name={FLATPAK_TALK} "
+            f"--filesystem=xdg-data/icp:ro {inst.spec.flatpak}")
 
 
 def extensions_url(inst: Install) -> str:

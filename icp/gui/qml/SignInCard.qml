@@ -209,7 +209,9 @@ Item {
                 spacing: 10
                 Field {
                     id: email
-                    text: icp.lastAccount
+                    // Not bound to `text`: a vault reload would replace what is being typed.
+                    readonly property string remembered: icp.lastAccount
+                    onRememberedChanged: text = remembered
                     Layout.fillWidth: true
                     placeholderText: icp.tr("Apple Account email or phone", icp.languageRevision)
                     leading: "person"
